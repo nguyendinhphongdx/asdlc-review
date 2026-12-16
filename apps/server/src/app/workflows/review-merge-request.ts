@@ -241,7 +241,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         activity: hub?.backlog(runId),
         score: score.total, rawScore: score.rawTotal, grade: score.grade, verdict: score.verdict, gates: score.gates,
         summary, intent: ai.review.intent, strengths: ai.review.strengths, harnessFiles: report.harnessFiles, ...stats,
-        blocks: ai.blocks, mrKind, areaReport, durationMs: Date.now() - started, costUsd: ai.usage.costUsd, tokens: ai.usage.tokens ?? null, model: ai.usage.model, commentUrl, commentDraft: m.publisher.renderSummary(report).replace(m.publisher.summaryMarker, "").trim(), stageTimings: timings, omittedFiles: ws.omittedFiles, ruleChecks, harnessLoad, overview, mrDescription, aiContext, files: fileList, harnessReport, frameworkId: fw.rubric.id, frameworkVersion: fw.rubric.version,
+        blocks: ai.blocks, mrKind, areaReport, durationMs: Date.now() - started, costUsd: ai.usage.costUsd, tokens: ai.usage.tokens ?? null, model: ai.usage.model, commentUrl, commentDraft: m.publisher.renderSummary(report).replace(m.publisher.summaryMarker, "").trim(), stageTimings: timings, omittedFiles: notReviewed, ruleChecks, harnessLoad, overview, mrDescription, aiContext, files: fileList, harnessReport, frameworkId: fw.rubric.id, frameworkVersion: fw.rubric.version,
         findings: scored.map((f) => ({ ...f })),
         categoryScores: score.categories,
       });

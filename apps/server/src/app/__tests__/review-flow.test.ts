@@ -201,4 +201,24 @@ describe("workflow review end-to-end (git thật, DB thật, AI giả)", () => {
     assert.ok((await c.workflows.chatCommand({ text: "help" })).includes("review"));
     assert.ok((await c.workflows.chatCommand({ text: "leaderboard 7d" })).includes("Dev An"));
   });
+
+  it("review theo khu vực: file bị cắt khỏi diff chung nhưng đã soi theo khu vực không bị lưu là bỏ qua", async () => {
+    const { workspace, analysis } = c.modules;
+    const { prepare } = workspace;
+    const { shouldSplit } = analysis;
+    workspace.prepare = async (req) => ({ ...(await prepare(req)), omittedFiles: ["src/pay.ts"] });
+    analysis.shouldSplit = () => ({ split: true, reason: "test" });
+    try {
+      const res = await c.workflows.requestReview({ ...input, force: true });
+      assert.ok("runId" in res && res.runId);
+      for (let i = 0; i < 100 && ["queued", "running"].includes((await c.modules.reviews.getRun(res.runId)).status); i++) await wait(100);
+      const d = await c.modules.reviews.getRun(res.runId);
+      assert.equal(d.status, "succeeded", d.error ?? "");
+      assert.ok(d.files.some((f) => f.path === "src/pay.ts" && f.reviewed));
+      assert.deepEqual(d.omittedFiles, []);
+    } finally {
+      workspace.prepare = prepare;
+      analysis.shouldSplit = shouldSplit;
+    }
+  });
 });
