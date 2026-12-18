@@ -95,7 +95,7 @@ export async function reviewByAreas(i: AreaFlowInput): Promise<AreaFlowResult> {
       emit("info", `T2 · ${a.label}: đã mô tả thiết kế hiện tại (${r.text.length} ký tự)`);
     } catch (err) {
       if (i.signal?.aborted) throw err;
-      emit("warn", `T2 · ${a.label}: bỏ qua (${String((err as Error)?.message ?? err).slice(0, 140)})`);
+      emit("warn", `T2 · ${a.label}: bỏ qua (${String((err as Error)?.message ?? err).slice(0, 320)})`);
     }
   });
   maps.sort((x, y) => i.areas.findIndex((a) => a.label === x.area) - i.areas.findIndex((a) => a.label === y.area));
@@ -112,7 +112,7 @@ export async function reviewByAreas(i: AreaFlowInput): Promise<AreaFlowResult> {
     emit("info", `T3 · Thiết kế: ${design.verdict}${design.concerns.length ? `, ${design.concerns.length} mối quan tâm` : ""}${design.focus.length ? `, trọng tâm: ${design.focus.join(", ")}` : ""}`);
   } catch (err) {
     if (i.signal?.aborted) throw err;
-    emit("warn", `T3 · Bỏ qua đánh giá thiết kế (${String((err as Error)?.message ?? err).slice(0, 140)})`);
+    emit("warn", `T3 · Bỏ qua đánh giá thiết kế (${String((err as Error)?.message ?? err).slice(0, 320)})`);
   }
 
   // ── T4: review từng khu vực (mỗi phần diff một lượt), rủi ro cao trước.
@@ -173,7 +173,7 @@ export async function reviewByAreas(i: AreaFlowInput): Promise<AreaFlowResult> {
     } catch (err) {
       if (i.signal?.aborted) throw err;
       failed++;
-      emit("warn", `T4 · ${tag} lỗi: ${String((err as Error)?.message ?? err).slice(0, 160)}`);
+      emit("warn", `T4 · ${tag} lỗi: ${String((err as Error)?.message ?? err).slice(0, 320)}`);
       omitted.push(...job.files);
     }
   });

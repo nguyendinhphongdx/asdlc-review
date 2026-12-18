@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { ModuleError } from "../../../kernel/errors.js";
 import { run } from "../../../kernel/exec.js";
+import { explainCodexFailure } from "../domain/codex-errors.js";
 import { REVIEW_JSON_SCHEMA } from "../domain/schema.js";
 import type { Provider, ProviderDescriptor } from "../domain/types.js";
 
@@ -33,7 +34,7 @@ export function codexCliProvider(o: CodexCliOptions): Provider {
         const args = ["exec", "-s", "read-only", "-C", workdir, "--skip-git-repo-check", "--ephemeral", "--output-schema", schemaFile, "-o", outFile, ...(mdl ? ["-m", mdl] : []), "-"];
         const res = await run(o.bin, args, { cwd: workdir, input: `${system}\n\n${user}`, timeoutMs: o.timeoutMs, allowFailure: true, onStdoutLine: (l) => onActivity?.({ kind: "ai", message: l.replace(/\s+/g, " ").slice(0, 240) }), ...(signal ? { signal } : {}) });
         const text = await readFile(outFile, "utf8").catch(() => "");
-        if (!text.trim()) throw new ModuleError("reviewer", "upstream_error", `codex CLI không trả kết quả (exit ${res.code}): ${(res.stderr || res.stdout).slice(-500)}`);
+        if (!text.trim()) throw new ModuleError("reviewer", "upstream_error", `codex CLI không trả kết quả (${explainCodexFailure(res.code, res.stderr, res.stdout)})`);
         return { text, model: mdl || "codex", costUsd: null };
       } finally {
         await rm(tmp, { recursive: true, force: true });

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptions } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -58,6 +58,15 @@ export function resolveWindowsCommand(cmd: string, pathEnv: string, fs: WinFs = 
   return null;
 }
 
+/**
+ * Tuỳ chọn spawn. `windowsHide` bắt buộc: app desktop không có console, nên không có nó Windows mở một cửa sổ
+ * console mới cho MỌI tiến trình con kiểu console (git, codex, claude…), chồng chất lên màn hình khi review.
+ * Cờ này còn khiến các tiến trình cháu dùng chung console ẩn đó. Bị bỏ qua trên macOS/Linux.
+ */
+export function spawnOptions(cwd: string | undefined, env: NodeJS.ProcessEnv): SpawnOptions {
+  return { cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true };
+}
+
 /** Chạy tiến trình con không qua shell (tránh injection), có timeout. Chỉ dùng từ thư mục infra của module. */
 export function run(cmd: string, args: string[], opts: ExecOptions = {}): Promise<ExecResult> {
   return new Promise((resolve, reject) => {
@@ -71,7 +80,7 @@ export function run(cmd: string, args: string[], opts: ExecOptions = {}): Promis
     }
     const abortError = () => Object.assign(new Error(`${cmd} đã bị dừng`), { name: "AbortError" });
     if (opts.signal?.aborted) return reject(abortError());
-    const child = spawn(exe, argv, { cwd: opts.cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(exe, argv, spawnOptions(opts.cwd, env)) as ChildProcessWithoutNullStreams;
     let aborted = false;
     const onAbort = () => {
       aborted = true;

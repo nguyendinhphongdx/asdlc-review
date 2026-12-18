@@ -69,6 +69,7 @@ function startServer() {
       ...(app.isPackaged ? { DATA_DIR: path.join(app.getPath("userData"), "data"), REDIS_URL: process.env.REDIS_URL ?? "sqlite", POLL_INTERVAL_MIN: process.env.POLL_INTERVAL_MIN ?? "5" } : {}),
     },
     stdio: "inherit",
+    windowsHide: true,
   });
   server.on("exit", (code) => { if (!quitting) console.error(`server thoát (${code})`); });
 }

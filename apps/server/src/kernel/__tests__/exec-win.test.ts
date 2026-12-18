@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { resolveWindowsCommand } from "../exec.js";
+import { resolveWindowsCommand, run, spawnOptions } from "../exec.js";
 
 const NPM = "C:\\Users\\u\\AppData\\Roaming\\npm";
 const SHIM = `@ECHO off\r\nGOTO start\r\n:start\r\nSETLOCAL\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n)\r\n"%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n`;
@@ -23,5 +23,15 @@ describe("resolveWindowsCommand", () => {
   });
   it("shim lạ không đọc ra được file JS → null", () => {
     assert.equal(resolveWindowsCommand("x", NPM, fsOf({ [`${NPM}\\x.cmd`]: "@echo hi" })), null);
+  });
+});
+
+describe("spawnOptions", () => {
+  it("luôn ẩn cửa sổ console trên Windows (tiến trình con không được bật cửa sổ mới)", () => {
+    assert.equal(spawnOptions("/x", {}).windowsHide, true);
+  });
+  it("run vẫn chạy bình thường với tuỳ chọn đó", async () => {
+    const r = await run(process.execPath, ["-e", "process.stdout.write('ok')"]);
+    assert.equal(r.stdout, "ok");
   });
 });
