@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { explainCodexFailure } from "../domain/codex-errors.js";
+import { explainCodexFailure, isModelRejected } from "../domain/codex-errors.js";
 
 const noise = "2026-12-18T02:47:27.533650Z ERROR codex_core_skills::service: failed to install system skills\n".repeat(3) + "x".repeat(2000);
 
@@ -30,5 +30,12 @@ describe("explainCodexFailure", () => {
   it("ưu tiên dòng Error: hơn dòng WARNING (mẫu thật khi không ghi được ~/.codex)", () => {
     const msg = explainCodexFailure(1, "WARNING: proceeding, even though we could not create PATH aliases: Operation not permitted (os error 1)\nError: failed to initialize in-process app-server client: Operation not permitted (os error 1)\n", "");
     assert.match(msg, /^exit 1\. Error: failed to initialize/);
+  });
+});
+
+describe("isModelRejected", () => {
+  it("nhận ra lỗi model không hỗ trợ của Codex", () => {
+    assert.ok(isModelRejected(`ERROR: {"type":"error","status":400,"error":{"message":"The 'gpt-5.4' model is not supported when using Codex with a ChatGPT account.","code":"model_not_found"}}`));
+    assert.ok(!isModelRejected("ERROR: rate limit exceeded"));
   });
 });

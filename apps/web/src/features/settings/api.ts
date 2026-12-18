@@ -1,4 +1,4 @@
-import type { AiKeyStatusDto, StorageCheckDto, StorageDto, ConnectionStatusDto, ConnectionTestDto, FrameworkInfoDto, HealthDto, SaveGitlabConnectionInput, SettingsDto, WebhookSecretDto } from "@mrd/contracts";
+import type { AiKeyStatusDto, ProviderCheckDto, StorageCheckDto, StorageDto, ConnectionStatusDto, ConnectionTestDto, FrameworkInfoDto, HealthDto, SaveGitlabConnectionInput, SettingsDto, WebhookSecretDto } from "@mrd/contracts";
 import { request } from "../../kernel/http.js";
 export const getSettings = () => request<SettingsDto>("/api/settings");
 export const saveSettings = (s: Partial<SettingsDto>) => request<SettingsDto>("/api/settings", { method: "PUT", json: s });
@@ -13,6 +13,7 @@ export const getWebhookSecret = () => request<WebhookSecretDto>("/api/connection
 export const regenerateWebhookSecret = () => request<WebhookSecretDto>("/api/connection/webhook-secret/regenerate", { method: "POST", json: {} });
 export const getStorage = () => request<StorageDto>("/api/storage");
 export const checkStorage = (path: string) => request<StorageCheckDto>("/api/storage/check", { method: "POST", json: { path } });
+export const checkProvider = (id: string, model: string) => request<ProviderCheckDto>(`/api/providers/${id}/check`, { method: "POST", json: { model } });
 export const getAiKey = (keyId: string) => request<AiKeyStatusDto>(`/api/ai-keys/${keyId}`);
 export const saveAiKey = (keyId: string, apiKey: string) => request<AiKeyStatusDto>(`/api/ai-keys/${keyId}`, { method: "PUT", json: { apiKey } });
 export const deleteAiKey = (keyId: string) => request<void>(`/api/ai-keys/${keyId}`, { method: "DELETE" });

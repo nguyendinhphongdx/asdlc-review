@@ -59,7 +59,7 @@ describe("workflow review end-to-end (git thật, DB thật, AI giả)", () => {
       parseUrl: () => null, parseProjectUrl: () => null, listOpen: async () => [], reply: async () => undefined, verifyWebhook: () => true, webhookConfigured: () => true, parseWebhook: () => null,
     } as unknown as ScmApi;
     const reviewer: ReviewerApi = {
-      providers: async () => [], describe: () => null, capabilities: () => null, classify: () => ({ kind: "flow-change", reasons: ["test"], locked: false }), sanitizeBlock: () => ({ error: "test" }),
+      providers: async () => [], check: async () => ({ ok: true, model: "fake", durationMs: 1 }), describe: () => null, capabilities: () => null, classify: () => ({ kind: "flow-change", reasons: ["test"], locked: false }), sanitizeBlock: () => ({ error: "test" }),
       ask: async () => ({ text: "ok", costUsd: null }),
       openShared: async () => {
         const calls = sharedSession.calls;

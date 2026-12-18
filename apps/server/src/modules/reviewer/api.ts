@@ -1,4 +1,7 @@
-import { AiBlockSchema, viewFor, type DesignReviewDto, type OverviewBlock, type ProviderAuth, ProviderCapabilities, ProviderInfoDto } from "@mrd/contracts";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { AiBlockSchema, viewFor, type DesignReviewDto, type ProviderCheckDto, type OverviewBlock, type ProviderAuth, ProviderCapabilities, ProviderInfoDto } from "@mrd/contracts";
 import { ModuleError } from "../../kernel/errors.js";
 import type { Logger } from "../../kernel/logger.js";
 import { buildBlocks } from "./domain/blocks.js";
@@ -43,6 +46,8 @@ export interface ReviewerApi {
   ask(req: { provider: ProviderId; model?: string; system: string; user: string; workdir: string; images?: ChatImage[]; tools?: ChatTools; onStep?: (steps: ChatStep[]) => void }): Promise<{ text: string; costUsd: number | null; steps?: ChatStep[]; tokens?: import("./domain/types.js").TokenUsage }>;
   /** Làm sạch một khối sơ đồ do agent chat tạo theo yêu cầu (cùng luật bằng chứng/cỡ như khối của review). Trả lỗi dạng chữ để agent sửa lại. */
   sanitizeBlock(raw: unknown, knownPaths: Iterable<string>): { block: OverviewBlock } | { error: string };
+  /** Gọi thử provider + model bằng một prompt nhỏ (không repo, không công cụ) để biết cấu hình có chạy được không. Không ném lỗi: lỗi nằm trong kết quả. */
+  check(req: { provider: ProviderId; model?: string }): Promise<ProviderCheckDto>;
   /** Danh sách provider kèm khả năng, cách xác thực, model gợi ý và trạng thái sẵn sàng. */
   providers(): Promise<ProviderInfo[]>;
   /** Mô tả tĩnh (không I/O) của một provider; null nếu id lạ. */
@@ -154,6 +159,21 @@ export function createReviewerModule(deps: ReviewerDeps): ReviewerApi {
       if (!provider?.ask || !provider.descriptor.capabilities.chat) throw new ModuleError("reviewer", "not_configured", `${provider?.descriptor.label ?? req.provider} chưa hỗ trợ chat. Chọn provider khác cho chat ở Cài đặt → Review.`);
       if (req.images?.length && !provider.descriptor.capabilities.images) throw new ModuleError("reviewer", "not_configured", `${provider.descriptor.label} không nhận ảnh trong chat.`);
       return provider.ask({ model: req.model, system: req.system, user: req.user, workdir: req.workdir, images: req.images, tools: req.tools, onStep: req.onStep });
+    },
+
+    async check(req) {
+      const provider = providers[req.provider];
+      if (!provider) throw new ModuleError("reviewer", "invalid_input", `Provider không hỗ trợ: ${req.provider}`);
+      const started = Date.now();
+      const dir = await mkdtemp(path.join(tmpdir(), "mrd-check-"));
+      try {
+        const out = await provider.run({ model: req.model || undefined, system: "You are a connectivity check. Answer with the JSON object only.", user: 'Return {"reply":"OK"}.', workdir: dir, maxBudgetUsd: 0.5, signal: AbortSignal.timeout(90_000), schema: { type: "object", properties: { reply: { type: "string" } }, required: ["reply"], additionalProperties: false } });
+        return { ok: true, model: out.model, durationMs: Date.now() - started };
+      } catch (err) {
+        return { ok: false, model: req.model ?? "", durationMs: Date.now() - started, error: String((err as Error)?.message ?? err) };
+      } finally {
+        await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      }
     },
 
     async providers() {

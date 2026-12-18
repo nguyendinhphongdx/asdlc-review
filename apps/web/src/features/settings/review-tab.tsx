@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { ErrorBox, Loading } from "../../kernel/page.js";
-import { checkStorage, deleteAiKey, getAiKey, getStorage, saveAiKey, getFrameworks, getHealth, getSettings, saveSettings } from "./api.js";
+import { checkProvider, checkStorage, deleteAiKey, getAiKey, getStorage, saveAiKey, getFrameworks, getHealth, getSettings, saveSettings } from "./api.js";
 
 const Row = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
   <div className="flex items-center justify-between gap-4 border-t py-3 first:border-0 first:pt-0"><span className="min-w-0"><span className="block">{label}</span>{hint && <span className="block text-xs text-muted-foreground">{hint}</span>}</span>{children}</div>
@@ -52,6 +52,20 @@ function StorageCard({ workDir, save }: { workDir: string; save: (p: { workDir: 
   );
 }
 
+/** Gọi thử provider + model đang chọn: lỗi (model không hỗ trợ, chưa đăng nhập, thiếu khoá…) hiện ngay thay vì chờ tới lúc review. */
+function CheckModel({ providerId, model }: { providerId: string; model: string }) {
+  const t = useMutation({ mutationFn: () => checkProvider(providerId, model) });
+  const r = t.data;
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <div><Button type="button" variant="outline" size="sm" className="h-9" disabled={t.isPending} onClick={() => t.mutate()}>{t.isPending ? "Đang kiểm tra…" : "Kiểm tra"}</Button></div>
+      {r?.ok && <p role="status" className="text-xs text-emerald-600">Chạy được · model {r.model || "mặc định"} · {(r.durationMs / 1000).toFixed(1)}s</p>}
+      {r && !r.ok && <p role="alert" className="break-words text-xs text-red-600">{r.error}</p>}
+      {t.error && <ErrorBox error={t.error} />}
+    </div>
+  );
+}
+
 export function ReviewTab() {
   const qc = useQueryClient();
   const s = useQuery({ queryKey: ["settings"], queryFn: getSettings });
@@ -76,7 +90,8 @@ export function ReviewTab() {
         {reviewP && <AiKeyRow provider={reviewP} />}
         {reviewP && <Row label="Model" hint={modelHint(reviewP)}>
           <ModelInput models={reviewP.models} label="Model review" defaultLabel="Mặc định của provider" value={v.providerModels[reviewP.id] ?? ""}
-            onCommit={(m) => save.mutate({ providerModels: { [reviewP.id]: m } })} /></Row>}
+            onCommit={(m) => save.mutate({ providerModels: { [reviewP.id]: m } })} />
+          <CheckModel key={`${reviewP.id}:${v.providerModels[reviewP.id] ?? ""}`} providerId={reviewP.id} model={v.providerModels[reviewP.id] ?? ""} /></Row>}
         <Row label="AI cho chat" hint={`Trợ lý chat có thể dùng provider khác (thường rẻ/nhanh hơn). ${chatToolNames ? `Công cụ đọc repo trong chat: ${chatToolNames}.` : ""}`.trim()}>
           <Select aria-label="AI cho chat" value={chat.provider} onChange={(e) => save.mutate({ aiRoles: { chat: { provider: e.target.value, model: "" } } })}>
             <option value="">Dùng chung với review</option>

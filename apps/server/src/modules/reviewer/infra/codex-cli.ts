@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { ModuleError } from "../../../kernel/errors.js";
 import { run } from "../../../kernel/exec.js";
-import { explainCodexFailure } from "../domain/codex-errors.js";
+import { explainCodexFailure, isModelRejected } from "../domain/codex-errors.js";
 import { REVIEW_JSON_SCHEMA } from "../domain/schema.js";
 import type { Provider, ProviderDescriptor } from "../domain/types.js";
 
@@ -18,7 +18,9 @@ export const codexCliDescriptor: ProviderDescriptor = {
   // Chat chưa hỗ trợ: cách gọi hiện tại gắn với schema JSON của review.
   capabilities: { review: true, chat: false, repoAccess: true, chatTools: false, images: false },
   auth: { type: "none" },
-  models: [{ value: "gpt-5.5", label: "GPT-5.5 (mới nhất)" }, { value: "gpt-5.4", label: "GPT-5.4" }, { value: "gpt-5.4-mini", label: "GPT-5.4 mini (nhanh, rẻ)" }],
+  // Danh sách model phụ thuộc tài khoản Codex (ChatGPT hay API key): chỉ gợi ý model nhẹ mà tài khoản ChatGPT thường dùng được.
+  // Model khác: chọn "Khác…" rồi bấm "Kiểm tra". Để trống = model trong ~/.codex/config.toml.
+  models: [{ value: "gpt-6-luna", label: "GPT-6 Luna (nhanh, rẻ; tuỳ tài khoản)" }],
 };
 
 export function codexCliProvider(o: CodexCliOptions): Provider {
@@ -31,10 +33,13 @@ export function codexCliProvider(o: CodexCliOptions): Provider {
         const schemaFile = path.join(tmp, "schema.json");
         const outFile = path.join(tmp, "out.json");
         await writeFile(schemaFile, JSON.stringify(schema ?? REVIEW_JSON_SCHEMA));
-        const args = ["exec", "-s", "read-only", "-C", workdir, "--skip-git-repo-check", "--ephemeral", "--output-schema", schemaFile, "-o", outFile, ...(mdl ? ["-m", mdl] : []), "-"];
-        const res = await run(o.bin, args, { cwd: workdir, input: `${system}\n\n${user}`, timeoutMs: o.timeoutMs, allowFailure: true, onStdoutLine: (l) => onActivity?.({ kind: "ai", message: l.replace(/\s+/g, " ").slice(0, 240) }), ...(signal ? { signal } : {}) });
+        const exec = (m: string) => run(o.bin, ["exec", "-s", "read-only", "-C", workdir, "--skip-git-repo-check", "--ephemeral", "--output-schema", schemaFile, "-o", outFile, ...(m ? ["-m", m] : []), "-"], { cwd: workdir, input: `${system}\n\n${user}`, timeoutMs: o.timeoutMs, allowFailure: true, onStdoutLine: (l) => onActivity?.({ kind: "ai", message: l.replace(/\s+/g, " ").slice(0, 240) }), ...(signal ? { signal } : {}) });
+        const res = await exec(mdl);
         const text = await readFile(outFile, "utf8").catch(() => "");
-        if (!text.trim()) throw new ModuleError("reviewer", "upstream_error", `codex CLI không trả kết quả (${explainCodexFailure(res.code, res.stderr, res.stdout)})`);
+        if (!text.trim()) {
+          const hint = isModelRejected(`${res.stderr}\n${res.stdout}`) ? " → Tài khoản Codex không dùng được model này: vào Cài đặt → Model review, chọn 'Khác…' và gõ một model mà `codex` (lệnh /model) liệt kê cho tài khoản của bạn." : "";
+          throw new ModuleError("reviewer", "upstream_error", `codex CLI không trả kết quả (${explainCodexFailure(res.code, res.stderr, res.stdout)})${hint}`);
+        }
         return { text, model: mdl || "codex", costUsd: null };
       } finally {
         await rm(tmp, { recursive: true, force: true });

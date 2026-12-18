@@ -195,6 +195,10 @@ export async function buildServer(c: Container, opts: ServerOptions): Promise<Fa
 
   // ---------- hệ thống ----------
   app.get("/api/providers", () => m.reviewer.providers());
+  app.post("/api/providers/:id/check", async (req) => {
+    const body = z.object({ model: z.string().max(120).optional() }).parse(req.body ?? {});
+    return m.reviewer.check({ provider: (req.params as { id: string }).id, ...(body.model ? { model: body.model } : {}) });
+  });
   app.get("/api/queue", async () => ({ driver: m.queue.driver, review: await m.queue.stats(REVIEW_QUEUE) }));
   app.get("/api/health", () => ({
     ok: true,

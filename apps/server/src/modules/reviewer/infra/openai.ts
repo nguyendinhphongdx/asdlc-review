@@ -12,7 +12,12 @@ export const openAiDescriptor: ProviderDescriptor = {
   id: "openai-compatible", label: "OpenAI-compatible API", kind: "cloud",
   capabilities: { review: true, chat: true, repoAccess: false, chatTools: false, images: false },
   auth: { type: "apiKey", optional: true, keyId: "openai", envName: "OPENAI_API_KEY", note: "Server nội bộ (Ollama, LM Studio…) thường không cần khoá. Địa chỉ server đặt bằng biến OPENAI_BASE_URL." },
-  models: [{ value: "gpt-5.5", label: "GPT-5.5" }, { value: "gpt-5.4", label: "GPT-5.4" }, { value: "gpt-5.4-mini", label: "GPT-5.4 mini" }],
+  models: [
+    { value: "gpt-6.3-astra", label: "GPT-6.3 Astra (mạnh nhất)" },
+    { value: "gpt-6.2-sol", label: "GPT-6.2 Sol (cân bằng)" },
+    { value: "gpt-6.1-terra", label: "GPT-6.1 Terra" },
+    { value: "gpt-6-luna", label: "GPT-6 Luna (nhanh, rẻ)" },
+  ],
 };
 
 /** Tương thích OpenAI chat completions (OpenAI, Ollama, LM Studio, vLLM…). Không có công cụ đọc repo. */

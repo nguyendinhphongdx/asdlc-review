@@ -29,3 +29,8 @@ export function explainCodexFailure(code: number, stderr: string, stdout: string
   const picked = (errors.length ? errors : lines).slice(-3).map((l) => clip(l, 220));
   return picked.length ? `${exit}. ${picked.join(" | ")}` : `${exit}. (không có đầu ra)`;
 }
+
+/** Codex từ chối model (vd. tài khoản ChatGPT không dùng được `gpt-5.4`): cần chọn model khác. */
+export function isModelRejected(text: string): boolean {
+  return /model_not_found|model_not_in_accessible_catalog|model is not supported/i.test(text);
+}

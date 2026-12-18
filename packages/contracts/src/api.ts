@@ -199,6 +199,15 @@ export type ProviderAuth =
   | { type: "none" }
   /** `keyId` đặt tên khoá lưu mã hoá (`ai.<keyId>.apiKey`); `envName` là biến môi trường dự phòng. */
   | { type: "apiKey"; optional: boolean; keyId: string; envName: string; note?: string };
+/** Kết quả gọi thử một provider + model bằng prompt rất nhỏ (nút "Kiểm tra" ở Cài đặt → Review). */
+export interface ProviderCheckDto {
+  ok: boolean;
+  /** Model thực sự đã chạy (rỗng/`codex` = model mặc định của CLI). */
+  model: string;
+  durationMs: number;
+  /** Có khi `ok=false`: nguyên nhân thật từ provider, không bị cắt. */
+  error?: string;
+}
 export interface ProviderInfoDto {
   id: string;
   label: string;

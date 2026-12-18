@@ -22,7 +22,13 @@ export const geminiApiDescriptor: ProviderDescriptor = {
   id: "gemini-api", label: "Gemini API (Google cloud)", kind: "cloud",
   capabilities: { review: true, chat: true, repoAccess: false, chatTools: false, images: false },
   auth: { type: "apiKey", optional: false, keyId: "gemini", envName: "GEMINI_API_KEY", note: "Lấy ở Google AI Studio." },
-  models: [{ value: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro (mạnh nhất)" }, { value: "gemini-3.5-flash", label: "Gemini 3.5 Flash (nhanh)" }, { value: "gemini-3-flash-preview", label: "Gemini 3 Flash (nhanh, rẻ)" }],
+  models: [
+    { value: "gemini-4-carbon", label: "Gemini 4 Carbon (mạnh nhất, suy luận)" },
+    { value: "gemini-4-neon", label: "Gemini 4 Neon (Pro, nhanh)" },
+    { value: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen (Flash)" },
+    { value: "gemini-3.8-flash", label: "Gemini 3.8 Flash (ổn định)" },
+    { value: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (rẻ nhất)" },
+  ],
 };
 
 /** Google Gemini API (cloud, generateContent). Không có công cụ đọc repo: diff và harness nằm sẵn trong prompt. */
