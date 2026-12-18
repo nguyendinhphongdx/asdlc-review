@@ -4,9 +4,9 @@ import type { Logger } from "../../kernel/logger.js";
 import { buildBlocks } from "./domain/blocks.js";
 import { classifyMr, resolveKind, type ChangedFile, type MrKindResult } from "./domain/mr-kind.js";
 import { buildDesignPrompt, buildUnderstandPrompt } from "./domain/design-prompt.js";
-import { buildSystemPrompt, buildUserPrompt } from "./domain/prompt.js";
+import { AREA_OVERRIDE, buildSharedContext, buildSystemPrompt, buildTaskPrompt, buildUserPrompt } from "./domain/prompt.js";
 import { DESIGN_JSON_SCHEMA, UNDERSTAND_JSON_SCHEMA, normalizeReview, parseDesignText, parseReviewText, parseUnderstandText } from "./domain/schema.js";
-import type { ChatImage, ChatStep, ChatTools, DesignRequest, Provider, ProviderId, ReviewRequest, ReviewResponse, ReviewUsage, UnderstandRequest } from "./domain/types.js";
+import type { ChatImage, ChatStep, ChatTools, DesignRequest, Provider, ProviderId, ReviewRequest, ReviewResponse, ReviewUsage, RunResult, SharedReview, UnderstandRequest } from "./domain/types.js";
 import { claudeCliProvider } from "./infra/claude-cli.js";
 import { codexCliProvider } from "./infra/codex-cli.js";
 import { geminiApiDescriptor, geminiApiProvider } from "./infra/gemini-api.js";
@@ -14,7 +14,7 @@ import { openAiDescriptor, openAiProvider } from "./infra/openai.js";
 import { binAvailable } from "./infra/probe.js";
 
 export interface ReviewerDeps {
-  claude: { bin: string; model: string; maxBudgetUsd: number };
+  claude: { bin: string; model: string; maxBudgetUsd: number; sharedSession?: boolean; configDir?: string };
   codex: { bin: string; model: string };
   gemini: { baseUrl: string; model: string };
   openai: { baseUrl: string; model: string };
@@ -28,6 +28,11 @@ export type ProviderInfo = ProviderInfoDto;
 
 export interface ReviewerApi {
   review(req: ReviewRequest): Promise<ReviewResponse>;
+  /**
+   * Mở ngữ cảnh dùng chung cho nhiều lượt `review` của cùng một MR (T4 + tổng hợp). `req` chỉ cần phần chung.
+   * null = provider không hỗ trợ: gọi `review` như thường. Nhớ `dispose`.
+   */
+  openShared(req: Omit<ReviewRequest, "diff" | "omittedFiles" | "staticFindings">): Promise<SharedReview | null>;
   /** T2: mô tả thiết kế hiện tại của một khu vực (đọc code, không đánh giá MR). */
   understand(req: UnderstandRequest): Promise<{ text: string; usage: ReviewUsage }>;
   /** T3: đánh giá thiết kế của cả MR trên bản đồ khu vực. */
@@ -74,6 +79,26 @@ export function createReviewerModule(deps: ReviewerDeps): ReviewerApi {
     throw new ModuleError("reviewer", "upstream_error", `AI không trả JSON hợp lệ: ${String(lastErr).slice(0, 300)}`, lastErr);
   }
 
+  /** Một lượt review: gọi `exec`, kiểm schema, chuẩn hoá; thử lại một lần khi JSON sai. */
+  async function reviewWith(req: ReviewRequest, provider: Provider, user: string, exec: (user: string) => Promise<RunResult>): Promise<ReviewResponse> {
+    const started = Date.now();
+    let lastErr: unknown;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const out = await exec(attempt === 1 ? user : `${user}\n\nPREVIOUS OUTPUT WAS NOT VALID JSON FOR THE SCHEMA. Return ONLY the JSON object.`);
+        const review = normalizeReview(parseReviewText(out.text), req.rubric);
+        const resolved = req.mrKind && !req.focus ? resolveKind({ kind: req.mrKind, reasons: req.mrKindReasons ?? [], locked: req.mrKindLocked ?? true }, review.mrKind) : null;
+        const blocks = req.mrKind && resolved && !req.focus ? buildBlocks(review.blocks, viewFor(resolved.kind, req.rubric.overview?.views), [...(req.changedFiles ?? []), ...req.harness.tree.split("\n").map((l) => l.trim())]) : [];
+        return { review, blocks, blocksRaw: review.blocks.length, ...(resolved ? { mrKind: resolved.kind, mrKindChanged: resolved.changed, mrKindReason: review.mrKindReason?.slice(0, 200) } : {}), usage: { provider: provider.descriptor.id, model: out.model, costUsd: out.costUsd, ...(out.tokens ? { tokens: out.tokens } : {}), durationMs: Date.now() - started } };
+      } catch (err) {
+        lastErr = err;
+        if (err instanceof ModuleError || req.signal?.aborted) throw err; // lỗi hạ tầng / người dùng dừng: không thử lại ở đây
+        deps.logger?.warn("phản hồi AI không hợp lệ, thử lại", { attempt, err: String(err).slice(0, 300) });
+      }
+    }
+    throw new ModuleError("reviewer", "upstream_error", `AI không trả JSON hợp lệ: ${String(lastErr).slice(0, 300)}`, lastErr);
+  }
+
   return {
     classify: classifyMr,
     sanitizeBlock(raw, knownPaths) {
@@ -86,34 +111,31 @@ export function createReviewerModule(deps: ReviewerDeps): ReviewerApi {
     async review(req) {
       const provider = providers[req.provider];
       if (!provider) throw new ModuleError("reviewer", "invalid_input", `Provider không hỗ trợ: ${req.provider}`);
-      const started = Date.now();
-      const system = buildSystemPrompt(req.rubric, provider.descriptor.capabilities.repoAccess, req.focus ? "area" : undefined);
-      const user = buildUserPrompt(req, provider.descriptor.capabilities.repoAccess);
+      const agentic = provider.descriptor.capabilities.repoAccess;
+      const system = buildSystemPrompt(req.rubric, agentic, req.focus ? "area" : undefined);
+      const user = buildUserPrompt(req, agentic);
       deps.logger?.info("gọi provider AI", { provider: provider.descriptor.id, promptChars: system.length + user.length });
+      return reviewWith(req, provider, user, (u) => provider.run({ model: req.model, system, user: u, workdir: req.workdir, maxBudgetUsd: req.maxBudgetUsd, onActivity: req.onActivity, ...(req.signal ? { signal: req.signal } : {}) }));
+    },
 
-      let lastErr: unknown;
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        try {
-          const out = await provider.run({
-            model: req.model,
-            system,
-            user: attempt === 1 ? user : `${user}\n\nPREVIOUS OUTPUT WAS NOT VALID JSON FOR THE SCHEMA. Return ONLY the JSON object.`,
-            workdir: req.workdir,
-            maxBudgetUsd: req.maxBudgetUsd,
-            onActivity: req.onActivity,
-            ...(req.signal ? { signal: req.signal } : {}),
-          });
-          const review = normalizeReview(parseReviewText(out.text), req.rubric);
-          const resolved = req.mrKind && !req.focus ? resolveKind({ kind: req.mrKind, reasons: req.mrKindReasons ?? [], locked: req.mrKindLocked ?? true }, review.mrKind) : null;
-          const blocks = req.mrKind && resolved && !req.focus ? buildBlocks(review.blocks, viewFor(resolved.kind, req.rubric.overview?.views), [...(req.changedFiles ?? []), ...req.harness.tree.split("\n").map((l) => l.trim())]) : [];
-          return { review, blocks, blocksRaw: review.blocks.length, ...(resolved ? { mrKind: resolved.kind, mrKindChanged: resolved.changed, mrKindReason: review.mrKindReason?.slice(0, 200) } : {}), usage: { provider: provider.descriptor.id, model: out.model, costUsd: out.costUsd, ...(out.tokens ? { tokens: out.tokens } : {}), durationMs: Date.now() - started } };
-        } catch (err) {
-          lastErr = err;
-          if (err instanceof ModuleError || req.signal?.aborted) throw err; // lỗi hạ tầng / người dùng dừng: không thử lại ở đây
-          deps.logger?.warn("phản hồi AI không hợp lệ, thử lại", { attempt, err: String(err).slice(0, 300) });
-        }
-      }
-      throw new ModuleError("reviewer", "upstream_error", `AI không trả JSON hợp lệ: ${String(lastErr).slice(0, 300)}`, lastErr);
+    async openShared(req) {
+      const provider = providers[req.provider];
+      if (!provider?.openShared) return null;
+      const agentic = provider.descriptor.capabilities.repoAccess;
+      const started = Date.now();
+      // System prompt giống hệt nhau cho mọi nhánh; hướng dẫn riêng của lượt khu vực đi trong user message.
+      const context = `${buildSharedContext({ ...req, diff: "", omittedFiles: [], staticFindings: [] }, agentic)}\n\n# Preparation turn\nThis is not the review yet. Read the harness files listed above that could apply to this merge request, so that the review tasks which follow can rely on them without reading them again. Then return the JSON object with every string empty, every array empty and null for nullable fields.`;
+      const session = await provider.openShared({ model: req.model, system: buildSystemPrompt(req.rubric, agentic), context, workdir: req.workdir, maxBudgetUsd: req.maxBudgetUsd, onActivity: req.onActivity, ...(req.signal ? { signal: req.signal } : {}) });
+      if (!session) return null;
+      const { opening } = session;
+      return {
+        usage: { provider: provider.descriptor.id, model: opening.model, costUsd: opening.costUsd, ...(opening.tokens ? { tokens: opening.tokens } : {}), durationMs: Date.now() - started },
+        review: (turn) => {
+          const user = `The preparation turn is over. Do the review task below now and return its full result.${turn.focus ? AREA_OVERRIDE : ""}\n\n${buildTaskPrompt(turn)}`;
+          return reviewWith(turn, provider, user, (u) => session.run({ user: u, maxBudgetUsd: turn.maxBudgetUsd, onActivity: turn.onActivity, ...(turn.signal ? { signal: turn.signal } : {}) }));
+        },
+        dispose: () => session.dispose(),
+      };
     },
 
     async understand(req) {

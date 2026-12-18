@@ -26,6 +26,8 @@ describe("workflow review end-to-end (git thật, DB thật, AI giả)", () => {
   const notes: string[] = [];
   const inline: { file: string; line: number }[] = [];
   const hold = { on: false };
+  /** Khác null = provider giả hỗ trợ phiên dùng chung; ghi lại lượt nào chạy trên phiên. */
+  const sharedSession: { calls: string[] | null } = { calls: null };
 
   before(async () => {
     tmp = mkdtempSync(path.join(tmpdir(), "mrd-it-"));
@@ -59,6 +61,17 @@ describe("workflow review end-to-end (git thật, DB thật, AI giả)", () => {
     const reviewer: ReviewerApi = {
       providers: async () => [], describe: () => null, capabilities: () => null, classify: () => ({ kind: "flow-change", reasons: ["test"], locked: false }), sanitizeBlock: () => ({ error: "test" }),
       ask: async () => ({ text: "ok", costUsd: null }),
+      openShared: async () => {
+        const calls = sharedSession.calls;
+        if (!calls) return null;
+        calls.push("open");
+        const usage = { provider: "claude-cli", model: "fake", costUsd: 0.05, durationMs: 1 };
+        return {
+          usage,
+          review: async (req) => { calls.push(req.synthesis ? "synthesis" : `area:${req.focus?.label}`); return reviewer.review(req); },
+          dispose: async () => void calls.push("dispose"),
+        };
+      },
       understand: async () => ({ text: "thiết kế hiện tại", usage: { provider: "claude-cli", model: "fake", costUsd: 0.01, durationMs: 1 } }),
       assessDesign: async () => ({ design: { verdict: "accept", summary: "ổn", concerns: [], focus: [], splitSuggestion: "" }, usage: { provider: "claude-cli", model: "fake", costUsd: 0.01, durationMs: 1 } }),
       review: async (req) => {
@@ -219,6 +232,29 @@ describe("workflow review end-to-end (git thật, DB thật, AI giả)", () => {
     } finally {
       workspace.prepare = prepare;
       analysis.shouldSplit = shouldSplit;
+    }
+  });
+
+  it("review theo khu vực: T4 và tổng hợp chạy trên cùng một phiên, phiên được đóng sau cùng", async () => {
+    const { analysis } = c.modules;
+    const { shouldSplit, areas, packDiff } = analysis;
+    const area = (id: string) => ({ id, label: id, files: [{ path: "src/pay.ts", additions: 5, deletions: 0, role: "logic" as const }], additions: 5, deletions: 0, risk: 0, riskReasons: [], noTests: false, dependsOn: [] });
+    analysis.shouldSplit = () => ({ split: true, reason: "test" });
+    analysis.areas = () => [area("một"), area("hai")];
+    sharedSession.calls = [];
+    try {
+      const res = await c.workflows.requestReview({ ...input, force: true });
+      assert.ok("runId" in res && res.runId);
+      for (let i = 0; i < 100 && ["queued", "running"].includes((await c.modules.reviews.getRun(res.runId)).status); i++) await wait(100);
+      const d = await c.modules.reviews.getRun(res.runId);
+      assert.equal(d.status, "succeeded", d.error ?? "");
+      const calls = sharedSession.calls;
+      assert.equal(calls[0], "open");
+      assert.deepEqual(calls.slice(1, 3).sort(), ["area:hai", "area:một"]);
+      assert.deepEqual(calls.slice(3), ["synthesis", "dispose"]);
+    } finally {
+      sharedSession.calls = null;
+      Object.assign(analysis, { shouldSplit, areas, packDiff });
     }
   });
 });

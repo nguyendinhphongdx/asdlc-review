@@ -2,6 +2,7 @@ import type { AreaPassDto, ChangeAreaDto, DesignMapDto, DesignReviewDto, Finding
 import type { Modules } from "../modules.js";
 
 type ReviewReq = Parameters<Modules["reviewer"]["review"]>[0];
+type Shared = NonNullable<Awaited<ReturnType<Modules["reviewer"]["openShared"]>>>;
 type Emit = (level: "info" | "tool" | "ai" | "warn" | "done", message: string) => void;
 
 /** Chạy tối đa `limit` việc cùng lúc, giữ thứ tự kết quả. */
@@ -40,6 +41,8 @@ export interface AreaFlowInput {
   harnessText: string;
   staticFindings: Finding[];
   concurrency?: number;
+  /** Mở phiên dùng chung cho các lượt T4 (null = provider không hỗ trợ). Người gọi giữ và `dispose` phiên. */
+  openShared?: () => Promise<Shared | null>;
 }
 
 export interface AreaFlowResult {
@@ -123,6 +126,23 @@ export async function reviewByAreas(i: AreaFlowInput): Promise<AreaFlowResult> {
     omitted.push(...packed.omitted);
   }
   emit("info", `T4 · Review ${i.areas.length} khu vực thành ${jobs.length} lượt (tối đa ${conc} lượt song song)${omitted.length ? `; ${omitted.length} file quá lớn không nhét vừa một lượt` : ""}`);
+  // Từ 2 lượt trở lên thì nạp rubric + harness một lần rồi cho các lượt tách nhánh từ đó; một lượt thì không bõ.
+  let reviewer: Pick<Shared, "review"> = m.reviewer;
+  if (i.openShared && jobs.length >= 2) {
+    i.signal?.throwIfAborted();
+    try {
+      emit("info", "T4 · Nạp ngữ cảnh chung (rubric + harness) một lần cho mọi lượt");
+      const shared = await i.openShared();
+      if (shared) {
+        addUsage(shared.usage);
+        i.record?.("area", "Phiên chung", shared.usage);
+        reviewer = shared;
+      } else emit("info", "T4 · Provider này không dùng chung phiên: mỗi lượt chạy độc lập");
+    } catch (err) {
+      if (i.signal?.aborted) throw err;
+      emit("warn", `T4 · Không mở được phiên chung, mỗi lượt chạy độc lập (${String((err as Error)?.message ?? err).slice(0, 140)})`);
+    }
+  }
   const mapOf = new Map(maps.map((x) => [x.area, x.text]));
   const findings: Finding[] = [];
   const harnessUsed = new Set<string>();
@@ -135,7 +155,7 @@ export async function reviewByAreas(i: AreaFlowInput): Promise<AreaFlowResult> {
       emit("info", `T4 · Bắt đầu ${tag} (${job.files.length} file)`);
       const concerns = design?.concerns.filter((c) => c.area === job.area.label).map((c) => c.text) ?? [];
       const focusNote = [design?.focus.includes(job.area.label) ? "design review flagged this area for a deep look" : "", ...concerns].filter(Boolean).join("; ");
-      const r = await m.reviewer.review({
+      const r = await reviewer.review({
         ...i.base, ...(i.signal ? { signal: i.signal } : {}), staticFindings: i.staticFindings.filter((f) => !f.file || job.files.includes(f.file)),
         diff: job.diff, omittedFiles: omittedBy.get(job.area.label) ?? [],
         focus: { label: job.area.label, files: job.files, others: i.areas.filter((a) => a.id !== job.area.id).map((a) => ({ label: a.label, files: a.files.length })), ...(mapOf.get(job.area.label) ? { designMap: mapOf.get(job.area.label)! } : {}), ...(focusNote ? { designFocus: focusNote } : {}), chunk: { index: job.index, total: job.total } },

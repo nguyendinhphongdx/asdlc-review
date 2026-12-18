@@ -5,6 +5,7 @@ Dựng prompt từ rubric + harness + diff, chạy provider AI (Claude CLI, Code
 
 ## API
 - `review(ReviewRequest)` → `{ review, usage }`.
+- `openShared(req)` → `SharedReview | null`: phiên dùng chung cho nhiều lượt `review` của cùng MR (xem Quyết định). Luôn `dispose()`.
 - `providers()` → danh sách provider **tự mô tả** (`ProviderInfoDto`: kind cli/cloud, `capabilities`, `auth`, model gợi ý, `available`). `describe(id)` / `capabilities(id)` đọc mô tả không I/O.
 
 `ReviewRequest` ngoài rubric/harness/diff còn nhận `notebook` (bộ nhớ repo), `notes` (ghi chú người về MR) và `previousRound` (góp ý vòng trước kèm trạng thái fixed/dismissed/open). Prompt đưa vào AI để kiểm tra lại thay vì bắt đầu từ đầu và không nêu lại mục đã bị bỏ qua. AI cũng trả `overview` theo khung `rubric.overview` (từng mục: text/bullets/verdict, giới hạn từ, hướng dẫn riêng); schema JSON sinh từ khung này.
@@ -34,6 +35,8 @@ Không cần port ngoài (I/O qua `infra/`: tiến trình CLI, HTTP).
 - Prompt coi diff/file repo là dữ liệu không tin cậy (chống prompt injection).
 - Provider HTTP không có công cụ đọc repo: harness được nhồi đủ nội dung vào prompt.
 - AI không giữ phiên giữa các vòng (`--no-session-persistence`): mọi "trí nhớ" đến từ bộ nhớ repo, ghi chú MR và `previousRound` trong prompt.
+- Ngoại lệ trong **một lần review MR lớn**: `openShared(req)` nạp phần chung (rubric, harness, bộ nhớ, ghi chú, vòng trước) một lần vào một session gốc, rồi mỗi lượt T4 và lượt tổng hợp là một nhánh `--resume <gốc> --fork-session` (đã đo: ghi lại ~0,6k token thay vì ~24k mỗi lượt). Điều kiện để cache ăn: mọi nhánh dùng **cùng system prompt, model và `--json-schema`** (hướng dẫn riêng của lượt khu vực nằm ở user message, không ở system). `total_cost_usd` của session resume cộng dồn cả gốc nên module trừ ra. Transcript chứa code của MR nên `dispose()` xoá mọi session đã tạo (id đặt trước khi spawn); bắt buộc gọi trong `finally`. Không có `openShared` (provider khác, hoặc `REVIEW_SHARED_SESSION=false`) thì mỗi lượt chạy độc lập như cũ; fork lỗi do CLI không tìm thấy session thì lượt đó tự chạy độc lập, lỗi khác không chạy lại (tránh tốn gấp đôi).
+- Prompt luôn gồm phần chung (`buildSharedContext`) đứng trước phần riêng của lượt (`buildTaskPrompt`): provider API (OpenAI/Gemini) không có session nhưng prefix cache chỉ ăn được đoạn đầu trùng nhau.
 - Thử lại một lần khi JSON sai schema; lỗi hạ tầng (CLI, mạng) không thử lại ở đây.
 
 ## Provider tự mô tả (quy ước mở rộng)

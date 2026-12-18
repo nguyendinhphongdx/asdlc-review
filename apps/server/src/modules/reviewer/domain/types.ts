@@ -92,6 +92,14 @@ export interface ReviewResponse {
   usage: ReviewUsage;
 }
 
+/** Các lượt review của một MR chạy trên cùng một ngữ cảnh đã nạp sẵn. */
+export interface SharedReview {
+  /** Chi phí/token của lượt nạp ngữ cảnh. */
+  usage: ReviewUsage;
+  review(req: ReviewRequest): Promise<ReviewResponse>;
+  dispose(): Promise<void>;
+}
+
 /** T2: yêu cầu mô tả thiết kế hiện tại của một khu vực. */
 export interface UnderstandRequest {
   provider: ProviderId; model?: string; workdir: string; maxBudgetUsd?: number; language: string;
@@ -114,10 +122,28 @@ export interface DesignRequest {
   signal?: AbortSignal;
 }
 
+export interface RunResult { text: string; model: string; costUsd: number | null; tokens?: TokenUsage }
+
+/**
+ * Phiên dùng chung cho nhiều lượt review của cùng một MR: ngữ cảnh chung được nạp một lần,
+ * mỗi `run` là một nhánh độc lập từ đó (chạy song song được, không thấy nhau). Luôn gọi `dispose`.
+ */
+export interface SharedRun {
+  /** Chi phí/token của lượt nạp ngữ cảnh. */
+  opening: RunResult;
+  run(input: { user: string; maxBudgetUsd?: number; onActivity?: (a: ActivityEvent) => void; signal?: AbortSignal }): Promise<RunResult>;
+  dispose(): Promise<void>;
+}
+
 /** Hợp đồng cho từng provider: nhận prompt đã dựng, trả văn bản JSON thô. */
 export interface Provider {
   readonly descriptor: ProviderDescriptor;
   /** Hỏi đáp tự do, không công cụ (tuỳ chọn). */
   ask?(input: { model?: string; system: string; user: string; workdir: string; images?: ChatImage[]; tools?: ChatTools; onStep?: (steps: ChatStep[]) => void }): Promise<{ text: string; costUsd: number | null; steps?: ChatStep[]; tokens?: TokenUsage }>;
-  run(input: { model?: string; system: string; user: string; workdir: string; maxBudgetUsd?: number; onActivity?: (a: ActivityEvent) => void; /** Huỷ lượt gọi (kill tiến trình CLI). */ signal?: AbortSignal; /** JSON schema của đầu ra; mặc định là schema review. */ schema?: object }): Promise<{ text: string; model: string; costUsd: number | null; tokens?: TokenUsage }>;
+  run(input: { model?: string; system: string; user: string; workdir: string; maxBudgetUsd?: number; onActivity?: (a: ActivityEvent) => void; /** Huỷ lượt gọi (kill tiến trình CLI). */ signal?: AbortSignal; /** JSON schema của đầu ra; mặc định là schema review. */ schema?: object }): Promise<RunResult>;
+  /**
+   * Tuỳ chọn: provider nào chia sẻ được ngữ cảnh giữa các lượt gọi thì cài; không cài thì mỗi lượt là một lần `run` độc lập.
+   * Mọi nhánh dùng chung `system`, model và schema review (khác một trong số đó là mất cache).
+   */
+  openShared?(input: { model?: string; system: string; context: string; workdir: string; maxBudgetUsd?: number; onActivity?: (a: ActivityEvent) => void; signal?: AbortSignal }): Promise<SharedRun | null>;
 }

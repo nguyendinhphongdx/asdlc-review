@@ -157,18 +157,25 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         }
         const { onActivity: _unused, ...shared } = baseReq;
         void _unused;
+        // Phiên dùng chung cho T4 và lượt tổng hợp; luôn xoá khi xong, lỗi hoặc bị dừng.
+        const session: { shared: Awaited<ReturnType<Modules["reviewer"]["openShared"]>> } = { shared: null };
+        try {
         const flow = await reviewByAreas({
+          openShared: async () => (session.shared = await m.reviewer.openShared({ ...shared, onActivity: (a) => emit("review", a.kind, `[phiên chung] ${a.message}`) })),
           m, record, ...(signal ? { signal } : {}), emit: (level, msg) => emit("review", level, msg), provider, model, workdir: dir, maxBudgetUsd: settings.maxBudgetUsd, repoId: repo.id, baseSha: ws!.baseSha, rubric: fw.rubric,
           mr: { title: mr.title, description: mr.description }, areas, byFile, diffBudget: cfg.diffBudgetChars, base: shared, staticFindings: analysis.findings,
           harnessText: harness.files.filter((f) => f.kind === "asdlc" || f.kind === "instructions").map((f) => `## ${f.path}\n${f.content}`).join("\n\n").slice(0, 24_000),
         });
         emit("review", "info", `Tổng hợp: ghép ${flow.findings.length} finding của ${areas.length} khu vực, vẽ tổng quan và checklist`);
-        const ai = await m.reviewer.review({
+        const ai = await (session.shared ?? m.reviewer).review({
           ...baseReq, diff: m.analysis.digest(areas, byFile), omittedFiles: flow.omitted, staticFindings: [...analysis.findings, ...flow.findings],
           synthesis: { areas, designMaps: flow.maps.map((x) => ({ area: x.area, text: x.text })), design: flow.design },
         });
         record("synthesis", "", ai.usage);
         return { ai, flow };
+        } finally {
+          await session.shared?.dispose().catch((err) => rlog.warn("xoá phiên AI dùng chung lỗi", { err: String(err) }));
+        }
       });
       if (f) { ai.usage = { ...ai.usage, costUsd: (ai.usage.costUsd ?? 0) + f.costUsd, ...(f.tokens || ai.usage.tokens ? { tokens: { inputTokens: (ai.usage.tokens?.inputTokens ?? 0) + (f.tokens?.inputTokens ?? 0), outputTokens: (ai.usage.tokens?.outputTokens ?? 0) + (f.tokens?.outputTokens ?? 0), cacheReadTokens: (ai.usage.tokens?.cacheReadTokens ?? 0) + (f.tokens?.cacheReadTokens ?? 0), cacheWriteTokens: (ai.usage.tokens?.cacheWriteTokens ?? 0) + (f.tokens?.cacheWriteTokens ?? 0) } } : {}) }; ai.review.harnessUsed = [...new Set([...ai.review.harnessUsed, ...f.harnessUsed])]; }
       const areaReport: AreaReportDto = { split: decision.split, reason: decision.reason, areas, passes: f?.passes ?? [], design: f?.design ?? null, maps: f?.maps ?? [] };

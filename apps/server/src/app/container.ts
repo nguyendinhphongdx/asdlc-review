@@ -76,7 +76,7 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
     framework: createFrameworkModule({ frameworksDir: config.frameworksDir, db }),
     analysis: createAnalysisModule(),
     reviewer: createReviewerModule({
-      claude: { bin: config.CLAUDE_BIN, model: config.CLAUDE_MODEL, maxBudgetUsd: config.CLAUDE_MAX_BUDGET_USD },
+      claude: { bin: config.CLAUDE_BIN, model: config.CLAUDE_MODEL, maxBudgetUsd: config.CLAUDE_MAX_BUDGET_USD, sharedSession: config.REVIEW_SHARED_SESSION, configDir: config.CLAUDE_CONFIG_DIR },
       codex: { bin: config.CODEX_BIN, model: config.CODEX_MODEL },
       gemini: { baseUrl: config.GEMINI_BASE_URL, model: config.GEMINI_MODEL },
       openai: { baseUrl: config.OPENAI_BASE_URL, model: config.OPENAI_MODEL },

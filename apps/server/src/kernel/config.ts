@@ -40,6 +40,10 @@ const EnvSchema = z.object({
   CLAUDE_MODEL: z.string().default("claude-opus-5-5"),
   /** Trần chi phí (USD) mỗi lần review bằng Claude CLI; 0 = không giới hạn. Đổi được ở Cài đặt → Giới hạn khi review. */
   CLAUDE_MAX_BUDGET_USD: z.coerce.number().min(0).default(0),
+  /** MR lớn: các lượt review dùng chung một session Claude (gốc + fork) để khỏi đọc lại harness. Tắt bằng false. */
+  REVIEW_SHARED_SESSION: bool,
+  /** Thư mục cấu hình của Claude CLI nếu không phải ~/.claude (dùng để xoá session tạm). */
+  CLAUDE_CONFIG_DIR: z.string().default(""),
   CODEX_BIN: z.string().default("codex"),
   CODEX_MODEL: z.string().default(""),
   /** Gemini API (cloud). Khoá nhập ở giao diện được ưu tiên; biến này chỉ là dự phòng. */
@@ -70,6 +74,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env) {
     ...env,
     PUBLIC_URL: env.PUBLIC_URL ?? `http://localhost:${env.PORT}`,
     KEEP_WORKTREES: env.KEEP_WORKTREES ?? false,
+    REVIEW_SHARED_SESSION: env.REVIEW_SHARED_SESSION ?? true,
     databaseUrl,
     dataDir,
     reposDir: path.join(dataDir, "repos"),

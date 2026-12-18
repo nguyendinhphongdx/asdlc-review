@@ -1,14 +1,21 @@
 import { ModuleError } from "../../../kernel/errors.js";
 import { run } from "../../../kernel/exec.js";
 import { REVIEW_JSON_SCHEMA } from "../domain/schema.js";
-import type { ChatStep, Provider, ProviderDescriptor } from "../domain/types.js";
+import type { ChatStep, Provider, ProviderDescriptor, RunResult } from "../domain/types.js";
+import { openClaudeShared } from "./claude-shared.js";
 
 export interface ClaudeCliOptions {
   bin: string;
   model: string;
   maxBudgetUsd: number;
   timeoutMs: number;
+  /** Bật session gốc + fork cho review nhiều lượt. */
+  sharedSession?: boolean;
+  /** Thư mục cấu hình của Claude CLI (nơi CLI lưu session), để xoá session sau khi dùng. Bỏ trống: ~/.claude. */
+  configDir?: string;
 }
+
+type RunInput = Parameters<Provider["run"]>[0];
 
 export const claudeCliDescriptor: ProviderDescriptor = {
   id: "claude-cli", label: "Claude Code CLI", kind: "cli",
@@ -23,7 +30,9 @@ export const claudeCliDescriptor: ProviderDescriptor = {
 };
 
 export function claudeCliProvider(o: ClaudeCliOptions): Provider {
+  const runWith = (input: RunInput, sessionArgs: string[]) => runReview(o, input, sessionArgs);
   return {
+    ...(o.sharedSession ? { openShared: (input) => openClaudeShared(input, runWith, o.configDir) } : {}),
     descriptor: claudeCliDescriptor,
     async ask({ model, system, user, workdir, images, tools, onStep }) {
       const mdl = model || o.model;
@@ -62,7 +71,11 @@ export function claudeCliProvider(o: ClaudeCliOptions): Provider {
       const tokens = out.usage ? { inputTokens: n("input_tokens"), outputTokens: n("output_tokens"), cacheReadTokens: n("cache_read_input_tokens"), cacheWriteTokens: n("cache_creation_input_tokens") } : undefined;
       return { text: out.result, costUsd: typeof out.total_cost_usd === "number" ? out.total_cost_usd : null, steps, ...(tokens ? { tokens } : {}) };
     },
-    async run({ model, system, user, workdir, maxBudgetUsd, onActivity, schema, signal }) {
+    run: (input) => runWith(input, ["--no-session-persistence"]),
+  };
+}
+
+async function runReview(o: ClaudeCliOptions, { model, system, user, workdir, maxBudgetUsd, onActivity, schema, signal }: RunInput, sessionArgs: string[]): Promise<RunResult> {
       const mdl = model || o.model;
       // Trần theo lần gọi (lấy từ Cài đặt) ưu tiên hơn giá trị khởi tạo; 0 = không giới hạn.
       const budget = maxBudgetUsd ?? o.maxBudgetUsd;
@@ -72,7 +85,7 @@ export function claudeCliProvider(o: ClaudeCliOptions): Provider {
         "--tools", "Read,Grep,Glob",
         "--permission-mode", "dontAsk",
         "--setting-sources", "project",
-        "--no-session-persistence",
+        ...sessionArgs,
         "--append-system-prompt", system,
         ...(mdl ? ["--model", mdl] : []),
         ...(budget > 0 ? ["--max-budget-usd", String(budget)] : []),
@@ -121,6 +134,4 @@ export function claudeCliProvider(o: ClaudeCliOptions): Provider {
       const n = (k: string) => (typeof u[k] === "number" ? (u[k] as number) : 0);
       const tokens = out.usage ? { inputTokens: n("input_tokens"), outputTokens: n("output_tokens"), cacheReadTokens: n("cache_read_input_tokens"), cacheWriteTokens: n("cache_creation_input_tokens") } : undefined;
       return { text, model: mdl || "claude", costUsd: typeof out.total_cost_usd === "number" ? out.total_cost_usd : null, ...(tokens ? { tokens } : {}) };
-    },
-  };
 }
