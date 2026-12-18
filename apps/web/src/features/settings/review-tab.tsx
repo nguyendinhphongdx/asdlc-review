@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
+import { CopyButton } from "../../kernel/copy.js";
 import { ErrorBox, Loading } from "../../kernel/page.js";
 import { checkProvider, checkStorage, deleteAiKey, getAiKey, getStorage, saveAiKey, getFrameworks, getHealth, getSettings, saveSettings } from "./api.js";
 
@@ -61,6 +62,11 @@ function CheckModel({ providerId, model }: { providerId: string; model: string }
       <div><Button type="button" variant="outline" size="sm" className="h-9" disabled={t.isPending} onClick={() => t.mutate()}>{t.isPending ? "Đang kiểm tra…" : "Kiểm tra"}</Button></div>
       {r?.ok && <p role="status" className="text-xs text-emerald-600">Chạy được · model {r.model || "mặc định"} · {(r.durationMs / 1000).toFixed(1)}s</p>}
       {r && !r.ok && <p role="alert" className="break-words text-xs text-red-600">{r.error}</p>}
+      {r?.command && <div className="flex flex-col gap-1">
+        <span className="text-xs text-muted-foreground">Tự chạy thử trong terminal (giống cách app gọi):</span>
+        <code className="block select-all break-all rounded bg-muted px-2 py-1 text-xs">{r.command}</code>
+        <div><CopyButton getValue={() => r.command} label="Sao chép lệnh" /></div>
+      </div>}
       {t.error && <ErrorBox error={t.error} />}
     </div>
   );

@@ -34,6 +34,16 @@ describe("reviewer.check", { skip: process.platform === "win32" }, () => {
     assert.match(r.error ?? "", /'gpt-bad' model is not supported when using Codex with a ChatGPT account/);
     assert.match(r.error ?? "", /Cài đặt → Model review/);
   });
+  it("tên hiển thị viết hoa được quy về mã thường; kết quả kèm lệnh chạy tay", async () => {
+    const r = await mk().check({ provider: "codex-cli", model: "GPT-6.2-Sol" });
+    assert.equal(r.ok, true);
+    assert.equal(r.model, "gpt-6.2-sol");
+    assert.match(r.command ?? "", / exec --ephemeral -s read-only --skip-git-repo-check -m gpt-6\.2-sol "reply with the word OK"$/);
+  });
+  it("lỗi cũng kèm lệnh để tự chạy", async () => {
+    const r = await mk().check({ provider: "codex-cli", model: "gpt-bad" });
+    assert.match(r.command ?? "", /-m gpt-bad /);
+  });
   it("provider lạ → ném invalid_input", async () => {
     await assert.rejects(() => mk().check({ provider: "nope" }), /không hỗ trợ/);
   });

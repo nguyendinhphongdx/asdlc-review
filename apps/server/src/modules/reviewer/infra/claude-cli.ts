@@ -34,6 +34,7 @@ export function claudeCliProvider(o: ClaudeCliOptions): Provider {
   return {
     ...(o.sharedSession ? { openShared: (input) => openClaudeShared(input, runWith, o.configDir) } : {}),
     descriptor: claudeCliDescriptor,
+    testCommand: (model) => `${o.bin} -p${model || o.model ? ` --model ${model || o.model}` : ""} "reply with the word OK"`,
     async ask({ model, system, user, workdir, images, tools, onStep }) {
       const mdl = model || o.model;
       const withImages = Boolean(images?.length);

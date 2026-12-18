@@ -165,12 +165,14 @@ export function createReviewerModule(deps: ReviewerDeps): ReviewerApi {
       const provider = providers[req.provider];
       if (!provider) throw new ModuleError("reviewer", "invalid_input", `Provider không hỗ trợ: ${req.provider}`);
       const started = Date.now();
+      const command = provider.testCommand?.(req.model ?? "");
+      const extra = command ? { command } : {};
       const dir = await mkdtemp(path.join(tmpdir(), "mrd-check-"));
       try {
         const out = await provider.run({ model: req.model || undefined, system: "You are a connectivity check. Answer with the JSON object only.", user: 'Return {"reply":"OK"}.', workdir: dir, maxBudgetUsd: 0.5, signal: AbortSignal.timeout(90_000), schema: { type: "object", properties: { reply: { type: "string" } }, required: ["reply"], additionalProperties: false } });
-        return { ok: true, model: out.model, durationMs: Date.now() - started };
+        return { ok: true, model: out.model, durationMs: Date.now() - started, ...extra };
       } catch (err) {
-        return { ok: false, model: req.model ?? "", durationMs: Date.now() - started, error: String((err as Error)?.message ?? err) };
+        return { ok: false, model: req.model ?? "", durationMs: Date.now() - started, error: String((err as Error)?.message ?? err), ...extra };
       } finally {
         await rm(dir, { recursive: true, force: true }).catch(() => undefined);
       }

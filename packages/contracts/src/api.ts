@@ -207,6 +207,8 @@ export interface ProviderCheckDto {
   durationMs: number;
   /** Có khi `ok=false`: nguyên nhân thật từ provider, không bị cắt. */
   error?: string;
+  /** Lệnh để tự chạy thử trong terminal (provider CLI), khớp với cách app gọi. */
+  command?: string;
 }
 export interface ProviderInfoDto {
   id: string;

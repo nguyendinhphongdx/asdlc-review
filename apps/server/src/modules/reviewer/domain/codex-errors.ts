@@ -30,6 +30,14 @@ export function explainCodexFailure(code: number, stderr: string, stdout: string
   return picked.length ? `${exit}. ${picked.join(" | ")}` : `${exit}. (không có đầu ra)`;
 }
 
+/**
+ * Mã model của Codex luôn viết thường, không dấu cách (`gpt-6.2-sol`), còn menu /model hiện tên đẹp (`GPT-6.2-Sol`, `GPT-6.1 Terra`):
+ * người dùng hay gõ nhầm tên hiển thị, nên quy về mã.
+ */
+export function normalizeCodexModel(model: string): string {
+  return model.trim().toLowerCase().replace(/\s+/g, "-");
+}
+
 /** Codex từ chối model (vd. tài khoản ChatGPT không dùng được `gpt-5.4`): cần chọn model khác. */
 export function isModelRejected(text: string): boolean {
   return /model_not_found|model_not_in_accessible_catalog|model is not supported/i.test(text);

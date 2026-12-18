@@ -138,6 +138,8 @@ export interface SharedRun {
 /** Hợp đồng cho từng provider: nhận prompt đã dựng, trả văn bản JSON thô. */
 export interface Provider {
   readonly descriptor: ProviderDescriptor;
+  /** Lệnh shell để người dùng tự chạy thử provider + model này trong terminal (chỉ provider CLI). */
+  testCommand?(model: string): string;
   /** Hỏi đáp tự do, không công cụ (tuỳ chọn). */
   ask?(input: { model?: string; system: string; user: string; workdir: string; images?: ChatImage[]; tools?: ChatTools; onStep?: (steps: ChatStep[]) => void }): Promise<{ text: string; costUsd: number | null; steps?: ChatStep[]; tokens?: TokenUsage }>;
   run(input: { model?: string; system: string; user: string; workdir: string; maxBudgetUsd?: number; onActivity?: (a: ActivityEvent) => void; /** Huỷ lượt gọi (kill tiến trình CLI). */ signal?: AbortSignal; /** JSON schema của đầu ra; mặc định là schema review. */ schema?: object }): Promise<RunResult>;

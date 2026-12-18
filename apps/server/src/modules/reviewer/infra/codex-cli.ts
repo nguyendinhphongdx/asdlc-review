@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { ModuleError } from "../../../kernel/errors.js";
 import { run } from "../../../kernel/exec.js";
-import { explainCodexFailure, isModelRejected } from "../domain/codex-errors.js";
+import { explainCodexFailure, isModelRejected, normalizeCodexModel } from "../domain/codex-errors.js";
 import { REVIEW_JSON_SCHEMA } from "../domain/schema.js";
 import type { Provider, ProviderDescriptor } from "../domain/types.js";
 
@@ -26,8 +26,9 @@ export const codexCliDescriptor: ProviderDescriptor = {
 export function codexCliProvider(o: CodexCliOptions): Provider {
   return {
     descriptor: codexCliDescriptor,
+    testCommand: (model) => { const m = normalizeCodexModel(model || o.model); return `${o.bin} exec --ephemeral -s read-only --skip-git-repo-check${m ? ` -m ${m}` : ""} "reply with the word OK"`; },
     async run({ model, system, user, workdir, onActivity, schema, signal }) {
-      const mdl = model || o.model;
+      const mdl = normalizeCodexModel(model || o.model);
       const tmp = await mkdtemp(path.join(tmpdir(), "mrd-codex-"));
       try {
         const schemaFile = path.join(tmp, "schema.json");

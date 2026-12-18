@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { explainCodexFailure, isModelRejected } from "../domain/codex-errors.js";
+import { explainCodexFailure, isModelRejected, normalizeCodexModel } from "../domain/codex-errors.js";
 
 const noise = "2026-12-18T02:47:27.533650Z ERROR codex_core_skills::service: failed to install system skills\n".repeat(3) + "x".repeat(2000);
 
@@ -37,5 +37,13 @@ describe("isModelRejected", () => {
   it("nhận ra lỗi model không hỗ trợ của Codex", () => {
     assert.ok(isModelRejected(`ERROR: {"type":"error","status":400,"error":{"message":"The 'gpt-5.4' model is not supported when using Codex with a ChatGPT account.","code":"model_not_found"}}`));
     assert.ok(!isModelRejected("ERROR: rate limit exceeded"));
+  });
+});
+
+describe("normalizeCodexModel", () => {
+  it("quy tên hiển thị về mã model", () => {
+    assert.equal(normalizeCodexModel("GPT-6.2-Sol"), "gpt-6.2-sol");
+    assert.equal(normalizeCodexModel("  GPT-6.1 Terra "), "gpt-6.1-terra");
+    assert.equal(normalizeCodexModel(""), "");
   });
 });
