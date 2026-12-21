@@ -51,7 +51,7 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
     defaults: {
       reviewProvider: config.REVIEW_PROVIDER, defaultFramework: "asdlc",
       providerModels: {}, aiRoles: { chat: { provider: "", model: "" } },
-      passScore: 70, skipDrafts: true, diffBudgetChars: config.DIFF_BUDGET_CHARS, maxBudgetUsd: config.CLAUDE_MAX_BUDGET_USD,
+      passScore: 70, skipDrafts: true, incrementalReview: true, diffBudgetChars: config.DIFF_BUDGET_CHARS, maxBudgetUsd: config.CLAUDE_MAX_BUDGET_USD,
       workDir: "", triggerMode: "polling", pollIntervalMin: config.POLL_INTERVAL_MIN > 0 ? config.POLL_INTERVAL_MIN : 5,
     },
   });

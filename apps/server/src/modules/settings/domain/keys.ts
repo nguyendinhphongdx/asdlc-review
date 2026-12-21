@@ -12,6 +12,8 @@ export const SETTING_SCHEMAS = {
   aiRoles: z.record(z.string().max(40), z.object({ provider: z.string().max(60), model: z.string().max(120) })),
   passScore: z.number().min(0).max(100),
   skipDrafts: z.boolean(),
+  /** Review lại MR đã review: chỉ đọc commit mới kể từ lần trước (bật mặc định). */
+  incrementalReview: z.boolean(),
   diffBudgetChars: z.number().int().min(10_000).max(1_000_000),
   /** Trần chi phí (USD) mỗi lần review bằng Claude CLI; 0 = không giới hạn. */
   maxBudgetUsd: z.number().min(0).max(1000),

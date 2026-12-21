@@ -38,6 +38,7 @@ export interface Modules {
 export interface AppSettings {
   publicUrl: string;
   contextBudgetChars: number;
+  incrementalReview?: boolean;
   diffBudgetChars: number;
   botMention: string;
 }

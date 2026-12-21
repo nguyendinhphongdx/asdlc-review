@@ -49,4 +49,6 @@ export interface AreaReportDto {
   passes: AreaPassDto[];
   design: DesignReviewDto | null;
   maps: DesignMapDto[];
+  /** Có khi lượt này chỉ review phần mới kể từ commit `sinceSha` của lần trước. */
+  incremental?: { sinceSha: string; files: string[]; carried: number };
 }

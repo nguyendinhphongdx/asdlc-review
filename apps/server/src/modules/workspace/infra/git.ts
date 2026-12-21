@@ -74,3 +74,24 @@ export async function diffAgainstBase(wtDir: string, baseSha: string, headSha: s
   ]);
   return { diff: diff.stdout, numstat: numstat.stdout };
 }
+
+/** `since` có tồn tại trong bare repo và là tổ tiên của `head` không (sau force-push thì không). */
+export async function isAncestor(bareDir: string, since: string, head: string): Promise<boolean> {
+  const g = ["-c", "safe.bareRepository=all"];
+  const has = await run("git", [...g, "cat-file", "-e", `${since}^{commit}`], { cwd: bareDir, allowFailure: true });
+  if (has.code !== 0) return false;
+  return (await run("git", [...g, "merge-base", "--is-ancestor", since, head], { cwd: bareDir, allowFailure: true })).code === 0;
+}
+
+/** Diff giữa hai commit, giới hạn trong `files` (đường dẫn tương đối). */
+export async function diffSince(wtDir: string, since: string, head: string, files: string[]) {
+  if (!files.length) return "";
+  const r = await run("git", ["-c", "safe.bareRepository=all", "diff", "--no-color", "--no-ext-diff", "--unified=3", since, head, "--", ...files], { cwd: wtDir });
+  return r.stdout;
+}
+
+/** Danh sách file đổi giữa hai commit. */
+export async function filesSince(wtDir: string, since: string, head: string): Promise<string[]> {
+  const r = await run("git", ["-c", "safe.bareRepository=all", "diff", "--name-only", "-M", since, head], { cwd: wtDir });
+  return r.stdout.split("\n").map((x) => x.trim()).filter(Boolean);
+}

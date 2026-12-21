@@ -95,6 +95,9 @@ export function buildSharedContext(req: ReviewRequest, agentic: boolean): string
     const lines = req.previousRound.findings.map((f) => `- [${f.status}] ${f.severity} ${f.file ?? "(chung)"}${f.line ? `:${f.line}` : ""} — ${f.title}`).join("\n");
     parts.push(`# Previous review round (#${req.previousRound.round}) of this MR\nStatus: "fixed" = the author/reviewer marked it handled, "dismissed" = a human disagreed (do NOT raise again unless the new diff makes it newly true), "open" = still unresolved.\nVerify each "open"/"fixed" item against the current diff: report it again only if the problem still exists; do not duplicate it under a new title. Focus new findings on what changed since.\n${lines}`);
   }
+  if (req.incremental) {
+    parts.push(`# Incremental review\nThis MR was already reviewed up to commit ${req.incremental.sinceSha.slice(0, 12)}. The diff below contains ONLY the changes made after that commit (${req.incremental.files.length} file${req.incremental.files.length === 1 ? "" : "s"}); the rest of the MR was reviewed before and its results are kept.\nReview ONLY these new changes: report problems they introduce or leave unresolved, and verify the previous findings listed for these files (report again only if still present). Do not report issues in code that this diff does not touch. You may read other files in the repository for context. Overview, diagrams and checks only need to cover what these changes affect; leave them empty if nothing relevant changed.`);
+  }
   parts.push(`# Repository layout (2 levels, file counts)\n${fenced("tree", req.harness.tree)}`);
 
   return parts.join("\n\n");

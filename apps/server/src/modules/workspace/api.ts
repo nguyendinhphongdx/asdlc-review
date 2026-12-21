@@ -1,6 +1,6 @@
 import path from "node:path";
 import { parseNumstat, safeName, truncateDiff, type NumstatEntry } from "./domain/numstat.js";
-import { addWorktree, diffAgainstBase, ensureBare, gitRunner, removeWorktree, resolveBase, sanitizeWorktree } from "./infra/git.js";
+import { addWorktree, diffAgainstBase, diffSince, filesSince, isAncestor, ensureBare, gitRunner, removeWorktree, resolveBase, sanitizeWorktree } from "./infra/git.js";
 
 export interface WorkspaceDeps {
   /** Chuỗi cố định hoặc hàm (để đổi thư mục lúc chạy mà không dựng lại module). */
@@ -25,6 +25,18 @@ export interface PrepareRequest {
   baseSha?: string | null;
   /** Ngân sách ký tự cho diff trả về. */
   diffBudgetChars?: number;
+  /** Head đã review ở lượt trước. Nếu là tổ tiên của headSha, trả thêm `incremental` (chỉ phần mới). */
+  sinceSha?: string | null;
+}
+
+/** Phần thay đổi kể từ lần review trước (chỉ gồm file thuộc diff của MR). */
+export interface IncrementalDelta {
+  sinceSha: string;
+  /** File đổi kể từ `sinceSha` và vẫn nằm trong diff của MR. */
+  files: string[];
+  diff: string;
+  diffForPrompt: string;
+  omittedFiles: string[];
 }
 
 export interface PreparedWorkspace {
@@ -37,6 +49,8 @@ export interface PreparedWorkspace {
   diffForPrompt: string;
   omittedFiles: string[];
   numstat: NumstatEntry[];
+  /** Có khi `sinceSha` hợp lệ (tồn tại, là tổ tiên của head, khác head). */
+  incremental?: IncrementalDelta;
   dispose(): Promise<void>;
 }
 
@@ -60,7 +74,17 @@ export function createWorkspaceModule(deps: WorkspaceDeps): WorkspaceApi {
       await sanitizeWorktree(wtDir);
 
       const { diff, numstat } = await diffAgainstBase(wtDir, baseSha, req.headSha);
-      const cut = truncateDiff(diff, req.diffBudgetChars ?? 120_000);
+      const budget = req.diffBudgetChars ?? 120_000;
+      const cut = truncateDiff(diff, budget);
+      const parsed = parseNumstat(numstat);
+      let incremental: IncrementalDelta | undefined;
+      if (req.sinceSha && req.sinceSha !== req.headSha && (await isAncestor(bareDir, req.sinceSha, req.headSha))) {
+        const inMr = new Set(parsed.map((e) => e.file));
+        const files = (await filesSince(wtDir, req.sinceSha, req.headSha)).filter((f) => inMr.has(f));
+        const d = await diffSince(wtDir, req.sinceSha, req.headSha, files);
+        const dc = truncateDiff(d, budget);
+        incremental = { sinceSha: req.sinceSha, files, diff: d, diffForPrompt: dc.text, omittedFiles: dc.omitted };
+      }
       return {
         dir: wtDir,
         baseSha,
@@ -68,7 +92,8 @@ export function createWorkspaceModule(deps: WorkspaceDeps): WorkspaceApi {
         diff,
         diffForPrompt: cut.text,
         omittedFiles: cut.omitted,
-        numstat: parseNumstat(numstat),
+        numstat: parsed,
+        incremental,
         async dispose() {
           if (!deps.keepWorktrees) await removeWorktree(bareDir, wtDir);
         },

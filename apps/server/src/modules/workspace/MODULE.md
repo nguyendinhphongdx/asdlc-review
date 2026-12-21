@@ -4,7 +4,8 @@
 Chuẩn bị bản checkout cô lập (bare cache + git worktree) và diff cho một commit của MR, rồi dọn sạch sau khi dùng.
 
 ## API
-- `prepare({ repoKey, runId, cloneUrl, authHeader?, targetBranch, headRef, headSha, baseSha? })` → `{ dir, baseSha, headSha, diff, diffForPrompt, omittedFiles, numstat, dispose() }`.
+- `prepare({ repoKey, runId, cloneUrl, authHeader?, targetBranch, headRef, headSha, baseSha?, sinceSha? })` → `{ dir, baseSha, headSha, diff, diffForPrompt, omittedFiles, numstat, incremental?, dispose() }`.
+  `incremental` (review tăng dần) chỉ có khi `sinceSha` tồn tại, là tổ tiên của head và khác head: `{ sinceSha, files, diff, diffForPrompt, omittedFiles }` = thay đổi từ `sinceSha` tới head, giới hạn trong các file thuộc diff của MR. Sau force-push/rebase thì không có (review đầy đủ).
 
 ## Sự kiện
 Không phát, không nhận.

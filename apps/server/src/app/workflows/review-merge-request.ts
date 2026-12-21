@@ -1,4 +1,5 @@
 import { checkMrDescription, descriptionFindings } from "./mr-description.js";
+import { canBuildOn, carryOverFindings, mergeChecks } from "./incremental.js";
 import { designFindings, reviewByAreas, type AreaFlowResult } from "./review-areas.js";
 import { viewFor, type AreaReportDto, type Finding, type ReviewJobData, type ReviewReport } from "@mrd/contracts";
 import { ModuleError } from "../../kernel/errors.js";
@@ -90,7 +91,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
     try {
       const auth = m.scm.gitAuth(mr.platform);
       ws = await stage("clone", () =>
-        m.workspace.prepare({ repoKey: `${mr.platform}/${mr.projectPath}`, runId, cloneUrl: mr.cloneUrl, authHeader: auth.header, secrets: auth.secrets, targetBranch: mr.targetBranch, headRef: mr.headRef, headSha: mr.headSha, baseSha: mr.baseSha, diffBudgetChars: repo.diffBudgetChars ?? settings.diffBudgetChars }),
+        m.workspace.prepare({ repoKey: `${mr.platform}/${mr.projectPath}`, runId, cloneUrl: mr.cloneUrl, authHeader: auth.header, secrets: auth.secrets, targetBranch: mr.targetBranch, headRef: mr.headRef, headSha: mr.headSha, baseSha: mr.baseSha, sinceSha: settings.incrementalReview === false ? null : previous?.headSha ?? null, diffBudgetChars: repo.diffBudgetChars ?? settings.diffBudgetChars }),
       );
       const dir = ws.dir;
       emit("clone", "info", `Diff ${ws.numstat.length} file${ws.omittedFiles.length ? `, ${ws.omittedFiles.length} file bị bỏ qua do vượt ngân sách` : ""}`);
@@ -103,6 +104,12 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         m.framework.resolve({ frameworkId: repo.frameworkId ?? settings.defaultFramework, repoConfigYaml }),
       );
       emit("framework", "info", `Dùng framework ${fw.rubric.name} v${fw.rubric.version}${fw.repoConfig ? " + .asdlc.yml của repo" : ""}${fw.repoConfigError ? " (.asdlc.yml lỗi nên bị bỏ qua)" : ""}`);
+      // Review tăng dần: lần trước đã review tới `previous.headSha` (là tổ tiên của head hiện tại) → chỉ đọc commit mới.
+      const delta = ws.incremental && canBuildOn(previous, fw.rubric, mr.headSha) ? ws.incremental : undefined;
+      const inc = delta && delta.files.length > 0 && delta.files.length <= 40 && !delta.omittedFiles.length && delta.diff.length <= cfg.diffBudgetChars / 2 ? delta : undefined;
+      const incFiles = new Set(inc?.files ?? []);
+      if (inc) emit("review", "info", `Review tăng dần: chỉ đọc ${inc.files.length} file đổi từ commit ${inc.sinceSha.slice(0, 8)} (lần review trước); kết quả cũ của file còn lại được giữ`);
+      else if (ws.incremental) emit("review", "info", `Review đầy đủ: ${!delta ? "bộ tiêu chí đã đổi" : !delta.files.length ? "commit mới không đổi file nào của MR" : "phần thay đổi mới quá lớn"} nên không dùng chế độ tăng dần`);
       const harness = await stage("harness", () => m.harness.load(dir, { changedFiles: files.map((f) => f.path), budgetChars: cfg.contextBudgetChars, extraDocGlobs: fw.repoConfig?.docs }));
       emit("harness", "info", `Nạp ${harness.files.length}/${harness.load.length} file harness (${harness.files.reduce((s, f) => s + f.content.length, 0).toLocaleString("en-US")} ký tự), kho có ${harness.totalFiles} file`);
       const harnessReport = m.harness.coverage({
@@ -119,7 +126,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       const notes = (await m.agent.listNotes(rec.id)).map((n) => ({ author: n.author, text: n.text, createdAt: n.createdAt }));
       if (notes.length) emit("review", "info", `Nạp ${notes.length} ghi chú của người cho MR này`);
       const previousRound = previous
-        ? { round: previous.round, findings: previous.findings.map((f) => ({ title: f.title, file: f.file ?? null, line: f.lineStart ?? null, severity: f.severity, status: (f.feedback === "fixed" ? "fixed" : f.feedback === "disagree" ? "dismissed" : "open") as "fixed" | "dismissed" | "open" })) }
+        ? { round: previous.round, findings: previous.findings.filter((f) => !inc || (f.file && incFiles.has(f.file))).map((f) => ({ title: f.title, file: f.file ?? null, line: f.lineStart ?? null, severity: f.severity, status: (f.feedback === "fixed" ? "fixed" : f.feedback === "disagree" ? "dismissed" : "open") as "fixed" | "dismissed" | "open" })) }
         : null;
       if (previousRound?.findings.length) emit("review", "info", `Nạp kết quả vòng ${previousRound.round}: ${previousRound.findings.length} góp ý để kiểm tra lại`);
       const lessonObjs = (await m.agent.listLessons(repo.id, "active")).filter((l) => notebook.some((n) => n.endsWith(l.text)));
@@ -136,14 +143,14 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       // T0: bản đồ khu vực (tất định). MR lớn/vượt ngân sách thì review theo khu vực (T2 → T3 → T4) rồi tổng hợp.
       const byFile = m.analysis.splitDiff(ws.diff);
       const areas = m.analysis.areas({ files, diff: ws.diff });
-      const decision = m.analysis.shouldSplit({ files: files.length, lines: stats.additions + stats.deletions, areas: areas.length, omitted: ws.omittedFiles.length });
+      const decision = inc ? { split: false, reason: `review tăng dần (${inc.files.length} file mới)` } : m.analysis.shouldSplit({ files: files.length, lines: stats.additions + stats.deletions, areas: areas.length, omitted: ws.omittedFiles.length });
       emit("analysis", "info", `Khu vực thay đổi: ${areas.length}${areas.length ? ` (${areas.slice(0, 4).map((a) => a.label).join(", ")}${areas.length > 4 ? "…" : ""})` : ""} · ${decision.split ? `review theo khu vực: ${decision.reason}` : `một lượt: ${decision.reason}`}`);
       const baseReq = {
         provider, model, workdir: dir, maxBudgetUsd: settings.maxBudgetUsd,
         mr: { iid: mr.iid, title: mr.title, description: mr.description, author: mr.authorUsername, sourceBranch: mr.sourceBranch, targetBranch: mr.targetBranch, webUrl: mr.webUrl },
         rubric: fw.rubric,
         harness: { files: harness.files, tree: harness.tree, discovered: harness.discovered.map((d) => d.path) },
-        stats, mrKind: hintKind, mrKindLocked: kindLocked, mrKindReasons: kindReasons, changedFiles: ws.numstat.map((n) => n.file), notebook, notes, ...(previousRound?.findings.length ? { previousRound } : {}),
+        stats, mrKind: hintKind, mrKindLocked: kindLocked, mrKindReasons: kindReasons, changedFiles: inc ? inc.files : ws.numstat.map((n) => n.file), ...(inc ? { incremental: { sinceSha: inc.sinceSha, files: inc.files } } : {}), notebook, notes, ...(previousRound?.findings.length ? { previousRound } : {}),
         onActivity: (a: { kind: "tool" | "ai"; message: string }) => emit("review", a.kind, a.message),
         ...(signal ? { signal } : {}),
       };
@@ -151,7 +158,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         void m.reviews.recordUsage({ runId, mrId: rec.id, kind, label, provider: u.provider, model: u.model, tokens: u.tokens, costUsd: u.costUsd, durationMs: u.durationMs });
       const { ai, flow: f } = await stage("review", async (): Promise<{ ai: Awaited<ReturnType<Modules["reviewer"]["review"]>>; flow: AreaFlowResult | null }> => {
         if (!decision.split) {
-          const single = await m.reviewer.review({ ...baseReq, diff: ws!.diffForPrompt, omittedFiles: ws!.omittedFiles, staticFindings: analysis.findings });
+          const single = await m.reviewer.review({ ...baseReq, diff: inc ? inc.diffForPrompt : ws!.diffForPrompt, omittedFiles: inc ? inc.omittedFiles : ws!.omittedFiles, staticFindings: inc ? analysis.findings.filter((x) => x.file && incFiles.has(x.file)) : analysis.findings });
           record("review", "", single.usage);
           return { ai: single, flow: null };
         }
@@ -178,17 +185,18 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         }
       });
       if (f) { ai.usage = { ...ai.usage, costUsd: (ai.usage.costUsd ?? 0) + f.costUsd, ...(f.tokens || ai.usage.tokens ? { tokens: { inputTokens: (ai.usage.tokens?.inputTokens ?? 0) + (f.tokens?.inputTokens ?? 0), outputTokens: (ai.usage.tokens?.outputTokens ?? 0) + (f.tokens?.outputTokens ?? 0), cacheReadTokens: (ai.usage.tokens?.cacheReadTokens ?? 0) + (f.tokens?.cacheReadTokens ?? 0), cacheWriteTokens: (ai.usage.tokens?.cacheWriteTokens ?? 0) + (f.tokens?.cacheWriteTokens ?? 0) } } : {}) }; ai.review.harnessUsed = [...new Set([...ai.review.harnessUsed, ...f.harnessUsed])]; }
-      const areaReport: AreaReportDto = { split: decision.split, reason: decision.reason, areas, passes: f?.passes ?? [], design: f?.design ?? null, maps: f?.maps ?? [] };
-      const notReviewed = f ? f.omitted : ws.omittedFiles;
+      const carried = inc && previous ? carryOverFindings(previous.findings, incFiles) : [];
+      const areaReport: AreaReportDto = { split: decision.split, reason: decision.reason, areas, passes: f?.passes ?? [], design: f?.design ?? null, maps: f?.maps ?? [], ...(inc ? { incremental: { sinceSha: inc.sinceSha, files: inc.files, carried: carried.length } } : {}) };
+      const notReviewed = f ? f.omitted : inc ? inc.omittedFiles : ws.omittedFiles;
 
       const mrDescription = checkMrDescription({ title: mr.title, description: mr.description }, fw.rubric.mrDescription);
       if (mrDescription.docs.length) emit("review", mrDescription.missingRequired ? "warn" : "info", mrDescription.missingRequired ? `Mô tả MR thiếu ${mrDescription.missingRequired} tài liệu bắt buộc: ${mrDescription.docs.filter((d) => d.required && !d.found).map((d) => d.kind).join(", ")}` : "Mô tả MR đủ tài liệu bắt buộc theo chuẩn của framework");
       const overview = (fw.rubric.overview?.sections ?? []).filter((s) => s.enabled).flatMap((s) => {
-        const r = ai.review.overview.find((o) => o.id === s.id);
+        const r = (ai.review.overview.length || !inc || !previous ? ai.review.overview : previous.overview.map((o) => ({ id: o.id, text: o.text, bullets: o.bullets, verdict: o.verdict }))).find((o) => o.id === s.id);
         return r ? [{ id: s.id, title: s.title, kind: s.kind, text: r.text, bullets: r.bullets, verdict: s.kind === "verdict" ? (r.verdict ?? null) : null }] : [];
       });
       const aiFindings = ai.review.findings.map((x): Finding => ({ ...x, source: "ai" }));
-      const findings: Finding[] = [...analysis.findings, ...descriptionFindings(mrDescription, fw.rubric.mrDescription, fw.rubric.categories[0]?.id ?? "scope"), ...(f ? [...f.findings, ...designFindings(f.design, fw.rubric, [...analysis.findings, ...f.findings, ...aiFindings])] : []), ...aiFindings];
+      const findings: Finding[] = [...analysis.findings, ...descriptionFindings(mrDescription, fw.rubric.mrDescription, fw.rubric.categories[0]?.id ?? "scope"), ...(f ? [...f.findings, ...designFindings(f.design, fw.rubric, [...analysis.findings, ...f.findings, ...aiFindings])] : []), ...carried, ...aiFindings];
       const score = await stage("score", () => m.scoring.score({ rubric: fw.rubric, findings, changedLines: analysis.changedLines }));
       const scored = findings.map((f, i) => ({ ...f, deduction: score.deductions[i] ?? 0 }));
 
@@ -197,7 +205,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         items: harness.load.map((h) => ({ path: h.path, kind: h.kind, size: h.size, chars: h.chars, loaded: h.loaded, truncated: h.truncated, reason: h.reason, via: h.via, cited: cited.has(h.path) })),
         totalRepoFiles: harness.totalFiles, loadedChars: harness.files.reduce((s, f) => s + f.content.length, 0),
       };
-      const mrKind = ai.mrKind ?? hintKind;
+      const mrKind = ai.mrKind ?? (inc ? previous?.mrKind : null) ?? hintKind;
       if (ai.mrKindChanged) emit("review", "info", `Loại MR: ${hintKind} → AI đổi thành ${mrKind}${ai.mrKindReason ? ` (${ai.mrKindReason})` : ""}`);
       else emit("review", "info", `Loại MR: ${mrKind}${kindLocked ? " (cố định theo file)" : " (AI đồng ý)"}`);
       if (mrKind) {
@@ -206,11 +214,12 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         else emit("review", ai.blocks.length ? "info" : "warn", `Sơ đồ: AI trả ${ai.blocksRaw ?? 0} khối, giữ ${ai.blocks.length}${ai.blocks.length ? "" : (ai.blocksRaw ? " (bị loại: sai loại, rỗng hoặc trùng tiêu đề)" : " (AI không trả khối nào; cần: " + (want.required.join(", ") || want.optional.join(", ")) + ")")}`);
       }
       emit("review", "info", `AI trả ${ai.review.findings.length} finding, ${ai.review.checks.length} mục checklist${ai.usage.costUsd != null ? `, chi phí $${ai.usage.costUsd.toFixed(2)}` : ""}`);
-      const ruleChecks = m.scoring.checklist(fw.rubric, ai.review.checks, findings);
+      const ruleChecks = m.scoring.checklist(fw.rubric, inc && previous ? mergeChecks(previous.ruleChecks, ai.review.checks) : ai.review.checks, findings);
       const omitted = new Set(notReviewed);
       const fileList = ws.numstat.map((n) => ({ path: n.file, additions: n.additions, deletions: n.deletions, binary: n.binary, reviewed: !omitted.has(n.file) }));
 
-      const summary = fw.repoConfigError ? `${ai.review.summary}\n\n⚠️ ${fw.repoConfigError}` : ai.review.summary;
+      const baseSummary = inc ? `Cập nhật so với lần review trước (\`${inc.sinceSha.slice(0, 8)}\`, ${inc.files.length} file mới): ${ai.review.summary}` : ai.review.summary;
+      const summary = fw.repoConfigError ? `${baseSummary}\n\n⚠️ ${fw.repoConfigError}` : baseSummary;
       const report: ReviewReport = {
         mr: { title: mr.title, iid: mr.iid, webUrl: mr.webUrl, author: mr.authorUsername, sourceBranch: mr.sourceBranch, targetBranch: mr.targetBranch, headSha: mr.headSha },
         score, summary, intent: ai.review.intent, strengths: ai.review.strengths, findings: scored,
@@ -249,7 +258,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         activity: hub?.backlog(runId),
         score: score.total, rawScore: score.rawTotal, grade: score.grade, verdict: score.verdict, gates: score.gates,
         summary, intent: ai.review.intent, strengths: ai.review.strengths, harnessFiles: report.harnessFiles, ...stats,
-        blocks: ai.blocks, mrKind, areaReport, durationMs: Date.now() - started, costUsd: ai.usage.costUsd, tokens: ai.usage.tokens ?? null, model: ai.usage.model, commentUrl, commentDraft: m.publisher.renderSummary(report).replace(m.publisher.summaryMarker, "").trim(), stageTimings: timings, omittedFiles: notReviewed, ruleChecks, harnessLoad, overview, mrDescription, aiContext, files: fileList, harnessReport, frameworkId: fw.rubric.id, frameworkVersion: fw.rubric.version,
+        blocks: ai.blocks.length || !inc || !previous ? ai.blocks : previous.blocks, mrKind, areaReport, durationMs: Date.now() - started, costUsd: ai.usage.costUsd, tokens: ai.usage.tokens ?? null, model: ai.usage.model, commentUrl, commentDraft: m.publisher.renderSummary(report).replace(m.publisher.summaryMarker, "").trim(), stageTimings: timings, omittedFiles: notReviewed, ruleChecks, harnessLoad, overview, mrDescription, aiContext, files: fileList, harnessReport, frameworkId: fw.rubric.id, frameworkVersion: fw.rubric.version,
         findings: scored.map((f) => ({ ...f })),
         categoryScores: score.categories,
       });

@@ -167,6 +167,8 @@ export interface SettingsDto {
   passScore: number;
   /** Bỏ qua MR nháp (Draft/WIP) khi review tự động. */
   skipDrafts: boolean;
+  /** Review lại MR đã review thì chỉ đọc commit mới kể từ lần trước. */
+  incrementalReview: boolean;
   /** Ngân sách ký tự cho diff gửi AI; file ưu tiên thấp bị bỏ qua khi vượt. */
   diffBudgetChars: number;
   /** Trần chi phí (USD) mỗi lần review bằng Claude CLI; 0 = không giới hạn. */

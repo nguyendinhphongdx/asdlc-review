@@ -50,6 +50,8 @@ export interface ReviewRequest {
   notes?: { author: string; text: string }[];
   /** Kết quả vòng review trước (nếu có) để AI kiểm tra lại thay vì bắt đầu từ đầu. */
   previousRound?: { round: number; findings: { title: string; file: string | null; line: number | null; severity: string; status: "fixed" | "dismissed" | "open" }[] };
+  /** Review tăng dần: `diff` chỉ gồm thay đổi kể từ commit đã review ở lượt trước. */
+  incremental?: { sinceSha: string; files: string[] };
   /** Nhận hoạt động của AI theo thời gian thực (đọc file nào, đang suy luận…). */
   onActivity?: (a: ActivityEvent) => void;
   /** Huỷ lượt review (người dùng bấm Dừng): kill tiến trình AI đang chạy. */

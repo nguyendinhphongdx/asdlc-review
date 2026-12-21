@@ -171,6 +171,11 @@ function OverviewTab({ r, frameworkName, askResult, onAsk, onOpenFile, onSelectN
   const verdict = r.verdict ? VERDICT[r.verdict] : undefined;
   return (
     <>
+      {r.areaReport?.incremental && (
+        <section role="status" className="rounded-xl border border bg-muted px-5 py-3 text-sm text-muted-foreground">
+          <strong className="text-foreground">Review tăng dần.</strong> Lượt này chỉ đọc {r.areaReport.incremental.files.length} file đổi từ commit <code>{r.areaReport.incremental.sinceSha.slice(0, 8)}</code> (lần review trước); {r.areaReport.incremental.carried} góp ý cũ của các file không đổi được giữ lại. Muốn đọc lại toàn bộ MR, hãy chạy review lại sau khi đổi bộ tiêu chí hoặc force-push.
+        </section>
+      )}
       <MrDescription d={r.mrDescription} />
       <OverviewCard settled={askResult} runId={r.id} sections={r.overview ?? []} blocks={r.blocks ?? []} onAsk={onAsk} onOpenFile={onOpenFile} onSelectNode={onSelectNode} />
       <AreaReport report={r.areaReport} onOpenFile={onOpenFile} />

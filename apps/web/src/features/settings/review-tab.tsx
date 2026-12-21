@@ -117,6 +117,7 @@ export function ReviewTab() {
       </CardContent></Card>
       <Card><CardHeader><CardTitle>Giới hạn khi review</CardTitle><CardDescription>Kiểm soát chi phí và thời gian trên MR lớn.</CardDescription></CardHeader><CardContent>
         <Row label="Bỏ qua MR nháp (Draft/WIP)" hint="MR có tiền tố Draft:/WIP: sẽ không được review cho tới khi sẵn sàng."><Check label="Bỏ qua MR nháp" checked={v.skipDrafts} onChange={(c) => save.mutate({ skipDrafts: c })} /></Row>
+        <Row label="Review tăng dần" hint="Review lại MR đã review thì chỉ đọc các commit mới kể từ lần trước, giữ kết quả cũ của file không đổi — đỡ tốn token. Tắt để luôn đọc lại toàn bộ MR."><Check label="Review tăng dần" checked={v.incrementalReview} onChange={(c) => save.mutate({ incrementalReview: c })} /></Row>
         <Row label="Ngân sách diff (ký tự)" hint="Vượt mức này, file ưu tiên thấp bị bỏ qua."><Input aria-label="Ngân sách diff (ký tự)" className="w-32" type="number" min={1000} step={1000} key={`b${v.diffBudgetChars}`} defaultValue={v.diffBudgetChars} onBlur={(e) => num(e.target.value, 1000, (n) => n !== v.diffBudgetChars && save.mutate({ diffBudgetChars: n }))} /></Row>
         <Row label="Trần chi phí mỗi review (USD)" hint="0 = không giới hạn. Chỉ áp dụng cho Claude CLI: vượt trần thì review dừng và báo lỗi. Số này là ước tính của CLI theo token đã dùng (kể cả cache).">
           <Input aria-label="Trần chi phí mỗi review (USD)" className="w-32" type="number" min={0} step={0.5} key={`mb${v.maxBudgetUsd}`} defaultValue={v.maxBudgetUsd}
