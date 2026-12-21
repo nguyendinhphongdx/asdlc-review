@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RawReviewSchema, SEVERITIES, type RawReview, type Rubric } from "@mrd/contracts";
+import { AiBlockSchema, FindingSchema, OverviewResultSchema, RawReviewSchema, RuleCheckSchema, SEVERITIES, type RawReview, type Rubric } from "@mrd/contracts";
 
 const nullable = (t: string) => ({ type: [t, "null"] });
 
@@ -74,13 +74,60 @@ export const REVIEW_JSON_SCHEMA = {
 
 /** Lấy JSON từ văn bản (bỏ rào ```), kiểm tra bằng zod. */
 export function parseReviewText(text: string): RawReview {
-  let t = text.trim();
-  const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fence?.[1]) t = fence[1].trim();
-  const start = t.indexOf("{");
-  const end = t.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("Không tìm thấy JSON trong phản hồi của AI");
-  return RawReviewSchema.parse(JSON.parse(t.slice(start, end + 1)));
+  return RawReviewSchema.parse(objectFromText(text));
+}
+
+const SEVERITY_ALIASES: Record<string, string> = { high: "major", medium: "minor", moderate: "minor", low: "nit", info: "nit", informational: "nit", warning: "minor", error: "major", severe: "critical", fatal: "blocker", trivial: "nit", suggestion: "nit" };
+const CHECK_ALIASES: Record<string, string> = { "n/a": "na", "not applicable": "na", passed: "pass", ok: "pass", failed: "fail", violated: "fail" };
+
+/** Sửa những sai lệch nhỏ hay gặp ở model không bị ép schema (mức độ viết hoa/đồng nghĩa, số ở dạng chuỗi, độ tin cậy 0–100). */
+function coerceFinding(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object") return raw;
+  const f = { ...(raw as Record<string, unknown>) };
+  if (typeof f.severity === "string") { const v = f.severity.trim().toLowerCase(); f.severity = SEVERITY_ALIASES[v] ?? v; }
+  if (typeof f.kind === "string") f.kind = f.kind.trim().toLowerCase();
+  for (const k of ["lineStart", "lineEnd"]) if (typeof f[k] === "string" && /^\d+$/.test(f[k] as string)) f[k] = Number(f[k]);
+  if (typeof f.confidence === "string" && f.confidence.trim() !== "" && !Number.isNaN(Number(f.confidence))) f.confidence = Number(f.confidence);
+  if (typeof f.confidence === "number" && f.confidence > 1 && f.confidence <= 100) f.confidence /= 100;
+  return f;
+}
+function coerceCheck(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object") return raw;
+  const c = { ...(raw as Record<string, unknown>) };
+  if (typeof c.status === "string") { const v = c.status.trim().toLowerCase(); c.status = CHECK_ALIASES[v] ?? v; }
+  return c;
+}
+
+export interface LenientReview { review: RawReview; /** Số mục (finding, checklist, tổng quan, sơ đồ) sai định dạng đã bị bỏ. */ dropped: number }
+
+/**
+ * Đọc phản hồi review nhưng không để MỘT mục sai làm hỏng cả lượt: mục nào không hợp lệ thì bỏ và đếm lại.
+ * Nếu quá nửa số finding sai thì coi là phản hồi hỏng và báo lỗi (để lượt gọi thử lại).
+ */
+export function parseReviewLenient(text: string): LenientReview {
+  const o = objectFromText(text);
+  if (!o || typeof o !== "object" || Array.isArray(o)) throw new Error("Phản hồi của AI không phải một đối tượng JSON");
+  const obj = o as Record<string, unknown>;
+  let dropped = 0;
+  const keep = (key: string, schema: { safeParse: (x: unknown) => { success: boolean; data?: unknown } }, coerce?: (x: unknown) => unknown): unknown[] => {
+    const arr = Array.isArray(obj[key]) ? (obj[key] as unknown[]) : [];
+    const ok: unknown[] = [];
+    for (const it of arr) { const p = schema.safeParse(coerce ? coerce(it) : it); if (p.success) ok.push(p.data); else dropped++; }
+    if (key === "findings" && arr.length >= 2 && ok.length * 2 < arr.length) throw new Error(`${arr.length - ok.length}/${arr.length} finding sai định dạng`);
+    return ok;
+  };
+  const strings = (key: string) => (Array.isArray(obj[key]) ? (obj[key] as unknown[]).filter((x): x is string => typeof x === "string") : []);
+  const review = RawReviewSchema.parse({
+    ...obj,
+    summary: typeof obj.summary === "string" ? obj.summary : "",
+    findings: keep("findings", FindingSchema, coerceFinding),
+    checks: keep("checks", RuleCheckSchema, coerceCheck),
+    overview: keep("overview", OverviewResultSchema),
+    blocks: keep("blocks", AiBlockSchema),
+    strengths: strings("strengths"),
+    harnessUsed: strings("harnessUsed"),
+  });
+  return { review, dropped };
 }
 
 /** Chuẩn hoá: ruleId không có trong rubric → bỏ; category suy từ rubric; kẹp confidence. */
@@ -124,7 +171,11 @@ const objectFromText = (text: string): unknown => {
   const start = t.indexOf("{");
   const end = t.lastIndexOf("}");
   if (start < 0 || end <= start) throw new Error("Không tìm thấy JSON trong phản hồi của AI");
-  return JSON.parse(t.slice(start, end + 1));
+  const body = t.slice(start, end + 1);
+  try { return JSON.parse(body); } catch (err) {
+    // Lỗi hay gặp: dấu phẩy thừa trước } hoặc ]. Chỉ thử sửa sau khi bản gốc đã hỏng.
+    try { return JSON.parse(body.replace(/,(\s*[}\]])/g, "$1")); } catch { throw err; }
+  }
 };
 export const UnderstandSchema = z.object({ text: z.string().min(1) });
 export const DesignSchema = z.object({

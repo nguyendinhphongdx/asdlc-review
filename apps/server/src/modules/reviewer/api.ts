@@ -8,7 +8,7 @@ import { buildBlocks } from "./domain/blocks.js";
 import { classifyMr, resolveKind, type ChangedFile, type MrKindResult } from "./domain/mr-kind.js";
 import { buildDesignPrompt, buildUnderstandPrompt } from "./domain/design-prompt.js";
 import { AREA_OVERRIDE, buildSharedContext, buildSystemPrompt, buildTaskPrompt, buildUserPrompt } from "./domain/prompt.js";
-import { DESIGN_JSON_SCHEMA, UNDERSTAND_JSON_SCHEMA, normalizeReview, parseDesignText, parseReviewText, parseUnderstandText } from "./domain/schema.js";
+import { DESIGN_JSON_SCHEMA, UNDERSTAND_JSON_SCHEMA, normalizeReview, parseDesignText, parseReviewLenient, parseUnderstandText } from "./domain/schema.js";
 import type { ChatImage, ChatStep, ChatTools, DesignRequest, Provider, ProviderId, ReviewRequest, ReviewResponse, ReviewUsage, RunResult, SharedReview, UnderstandRequest } from "./domain/types.js";
 import { claudeCliProvider } from "./infra/claude-cli.js";
 import { codexCliProvider } from "./infra/codex-cli.js";
@@ -91,7 +91,12 @@ export function createReviewerModule(deps: ReviewerDeps): ReviewerApi {
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
         const out = await exec(attempt === 1 ? user : `${user}\n\nPREVIOUS OUTPUT WAS NOT VALID JSON FOR THE SCHEMA. Return ONLY the JSON object.`);
-        const review = normalizeReview(parseReviewText(out.text), req.rubric);
+        const lenient = parseReviewLenient(out.text);
+        if (lenient.dropped) {
+          deps.logger?.warn("bỏ mục sai định dạng trong phản hồi AI", { dropped: lenient.dropped });
+          req.onActivity?.({ kind: "ai", message: `Bỏ ${lenient.dropped} mục sai định dạng trong phản hồi của AI (phần còn lại vẫn dùng)` });
+        }
+        const review = normalizeReview(lenient.review, req.rubric);
         const resolved = req.mrKind && !req.focus ? resolveKind({ kind: req.mrKind, reasons: req.mrKindReasons ?? [], locked: req.mrKindLocked ?? true }, review.mrKind) : null;
         const blocks = req.mrKind && resolved && !req.focus ? buildBlocks(review.blocks, viewFor(resolved.kind, req.rubric.overview?.views), [...(req.changedFiles ?? []), ...req.harness.tree.split("\n").map((l) => l.trim())]) : [];
         return { review, blocks, blocksRaw: review.blocks.length, ...(resolved ? { mrKind: resolved.kind, mrKindChanged: resolved.changed, mrKindReason: review.mrKindReason?.slice(0, 200) } : {}), usage: { provider: provider.descriptor.id, model: out.model, costUsd: out.costUsd, ...(out.tokens ? { tokens: out.tokens } : {}), durationMs: Date.now() - started } };
