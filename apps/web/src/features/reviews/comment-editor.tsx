@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Bold, Code, ExternalLink, Italic, List, ListOrdered, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Markdown } from "tiptap-markdown";
+import { detailsFromEditor, detailsToEditor, splitFooter } from "./details-md.js";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ErrorBox } from "../../kernel/page.js";
@@ -22,11 +23,12 @@ export function CommentEditor({ runId, draft, commentUrl }: { runId: string; dra
   const seen = useRef(draft); // bản `draft` đã nạp từ server lần trước
   const mdRef = useRef(draft);
   mdRef.current = md;
+  const footer = useRef(splitFooter(draft)[1]); // phần chân (HTML) không đưa vào ô soạn
   const editor = useEditor({
     extensions: [StarterKit, Table, TableRow, TableHeader, TableCell, Markdown.configure({ html: false, tightLists: true, linkify: true })],
-    content: draft,
+    content: detailsToEditor(splitFooter(draft)[0]),
     editorProps: { attributes: { class: "prose-comment min-h-40 max-h-[28rem] overflow-y-auto px-3 py-2 text-sm leading-6 outline-none", "aria-label": "Nội dung comment" } },
-    onUpdate: ({ editor: e }) => setMd((e.storage as unknown as { markdown: { getMarkdown: () => string } }).markdown.getMarkdown()),
+    onUpdate: ({ editor: e }) => setMd(detailsFromEditor((e.storage as unknown as { markdown: { getMarkdown: () => string } }).markdown.getMarkdown()) + footer.current),
   });
   // Server đổi bản nháp (agent chat soạn lại) → nạp vào ô soạn; bản do chính ô này vừa lưu thì bỏ qua để không nhảy con trỏ.
   useEffect(() => {
@@ -34,7 +36,9 @@ export function CommentEditor({ runId, draft, commentUrl }: { runId: string; dra
     seen.current = draft;
     if (draft.trim() === mdRef.current.trim()) { saved.current = draft; return; }
     saved.current = draft;
-    editor.commands.setContent(draft);
+    const [body, foot] = splitFooter(draft);
+    footer.current = foot;
+    editor.commands.setContent(detailsToEditor(body));
     setMd(draft);
   }, [draft, editor]);
   // Tự lưu chỗ người dùng sửa để agent đọc/đăng đúng nội dung đang thấy.

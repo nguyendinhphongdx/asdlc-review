@@ -187,7 +187,8 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         const r = ai.review.overview.find((o) => o.id === s.id);
         return r ? [{ id: s.id, title: s.title, kind: s.kind, text: r.text, bullets: r.bullets, verdict: s.kind === "verdict" ? (r.verdict ?? null) : null }] : [];
       });
-      const findings: Finding[] = [...analysis.findings, ...descriptionFindings(mrDescription, fw.rubric.mrDescription, fw.rubric.categories[0]?.id ?? "scope"), ...(f ? [...f.findings, ...designFindings(f.design, fw.rubric)] : []), ...ai.review.findings.map((x): Finding => ({ ...x, source: "ai" }))];
+      const aiFindings = ai.review.findings.map((x): Finding => ({ ...x, source: "ai" }));
+      const findings: Finding[] = [...analysis.findings, ...descriptionFindings(mrDescription, fw.rubric.mrDescription, fw.rubric.categories[0]?.id ?? "scope"), ...(f ? [...f.findings, ...designFindings(f.design, fw.rubric, [...analysis.findings, ...f.findings, ...aiFindings])] : []), ...aiFindings];
       const score = await stage("score", () => m.scoring.score({ rubric: fw.rubric, findings, changedLines: analysis.changedLines }));
       const scored = findings.map((f, i) => ({ ...f, deduction: score.deductions[i] ?? 0 }));
 

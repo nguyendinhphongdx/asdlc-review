@@ -28,4 +28,29 @@ describe("publisher", () => {
     assert.equal(inl.length, 1);
     assert.equal(inl[0]!.line, 10);
   });
+  it("comment gọn: phần nhìn thấy chỉ có tóm tắt ngắn và tối đa 5 việc cần sửa, chi tiết nằm trong mục thu gọn", () => {
+    const many: ReviewReport = {
+      ...report,
+      summary: "Câu một. Câu hai. Câu ba rất dài không nên hiện ở phần đầu.",
+      findings: [
+        ...Array.from({ length: 8 }, (_, i) => ({ category: "x", ruleId: "COR-01", severity: (i < 2 ? "blocker" : "major") as "blocker" | "major", kind: "issue" as const, title: `Lỗi số ${i + 1}`, file: `src/f${i}.ts`, lineStart: i + 1, why: "lý do dài", suggestion: "Sửa như sau. Câu thứ hai không hiện.", confidence: 0.9, source: "ai" as const, deduction: 10 })),
+        report.findings[1]!,
+      ],
+    };
+    const md = api.renderSummary(many);
+    const [visible] = md.split("<details>");
+    assert.ok(visible!.includes("Câu hai.") && !visible!.includes("Câu ba"));
+    assert.equal((visible!.match(/^\d+\. /gm) ?? []).length, 5);
+    assert.ok(visible!.includes("…và 3 vấn đề khác"));
+    assert.ok(visible!.includes("↳ Sửa như sau.") && !visible!.includes("Câu thứ hai"));
+    assert.ok(!visible!.includes("lý do dài"), "phần Vì sao phải nằm trong chi tiết");
+    assert.ok(md.includes("<summary>Chi tiết các vấn đề (8)</summary>") && md.includes("lý do dài"));
+    assert.ok(md.includes("<summary>Tóm tắt</summary>") && md.includes("Câu ba rất dài"));
+    assert.match(visible!, /Tổng cộng:.*🛑 2.*🟠 6.*🟡 1/);
+  });
+  it("không có vấn đề nặng thì ghi rõ và không có mục chi tiết vấn đề", () => {
+    const md = api.renderSummary({ ...report, findings: [] });
+    assert.ok(md.includes("Không phát hiện vấn đề"));
+    assert.ok(!md.includes("Chi tiết các vấn đề"));
+  });
 });

@@ -188,14 +188,40 @@ const dedupe = (fs: Finding[]) => {
   return fs.filter((f) => { const k = `${f.file}|${f.lineStart}|${f.title.toLowerCase()}`; if (seen.has(k)) return false; seen.add(k); return true; });
 };
 
-/** Mối quan tâm cấp thiết kế (major/minor) của T3 thành finding để tính vào điểm; `info` chỉ hiện ở báo cáo. Tối đa 5. */
-export function designFindings(design: DesignReviewDto | null, rubric: Rubric): Finding[] {
+/** Định danh trong văn bản (camelCase/snake_case, ≥ 5 ký tự): tín hiệu mạnh nhất cho "cùng một chỗ trong code". */
+const identsOf = (text: string) => new Set((text.match(/[A-Za-z_][A-Za-z0-9_]{4,}/g) ?? []).filter((w) => /[a-z][A-Z]|_|\d/.test(w) || /^[A-Z][a-z]+[A-Z]/.test(w)));
+const wordsOf = (text: string) => new Set((text.toLowerCase().match(/[\p{L}\p{N}_]{5,}/gu) ?? []));
+const shared = <T,>(a: Set<T>, b: Set<T>) => [...a].filter((x) => b.has(x)).length;
+
+/** Mối quan tâm thiết kế đã được một finding ở dòng code nói tới (cùng ≥ 2 định danh, hoặc 1 định danh + ≥ 4 từ chung). */
+export function overlapsFinding(text: string, f: Finding): boolean {
+  const other = `${f.title} ${f.why} ${f.evidence ?? ""} ${f.file ?? ""}`;
+  const ids = shared(identsOf(text), identsOf(other));
+  return ids >= 2 || (ids >= 1 && shared(wordsOf(text), wordsOf(other)) >= 4);
+}
+
+/** Cắt ở ranh giới từ, thêm … khi bị cắt. */
+const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n).replace(/\s+\S*$/, "")}…`);
+
+/**
+ * Mối quan tâm cấp thiết kế (major/minor) của T3 thành finding để tính vào điểm; `info` chỉ hiện ở báo cáo. Tối đa 5.
+ * Mối quan tâm mà finding ở dòng code (`others`) đã nói tới thì bỏ: nếu không cùng một lỗi bị trừ điểm và hiện hai lần.
+ */
+export function designFindings(design: DesignReviewDto | null, rubric: Rubric, others: Finding[] = []): Finding[] {
   if (!design) return [];
   const cat = rubric.categories.find((c) => /design|architect|kiến trúc|thiết kế/i.test(`${c.id} ${c.name}`)) ?? rubric.categories[0];
   if (!cat) return [];
-  return design.concerns.filter((c) => c.severity !== "info").slice(0, 5).map((c): Finding => ({
-    category: cat.id, ruleId: null, severity: c.severity === "major" ? "major" : "minor", kind: "issue",
-    title: `Thiết kế${c.area ? ` (${c.area})` : ""}: ${c.text.split(/(?<=[.!?。])\s/)[0]!.slice(0, 110)}`,
-    file: null, why: c.text, confidence: 0.7, source: "ai",
-  }));
+  return design.concerns
+    .filter((c) => c.severity !== "info" && !others.some((f) => f.kind === "issue" && overlapsFinding(c.text, f)))
+    .slice(0, 5)
+    .map((c): Finding => {
+      const [first = "", ...rest] = c.text.split(/(?<=[.!?。])\s+/);
+      const fits = first.length <= 110;
+      return {
+        category: cat.id, ruleId: null, severity: c.severity === "major" ? "major" : "minor", kind: "issue",
+        title: `Thiết kế${c.area ? ` (${c.area})` : ""}: ${clip(first, 110)}`,
+        // Tiêu đề đã gồm trọn câu đầu thì "vì sao" chỉ giữ phần còn lại, tránh lặp cả đoạn.
+        file: null, why: fits ? rest.join(" ") : c.text, confidence: 0.7, source: "ai",
+      };
+    });
 }

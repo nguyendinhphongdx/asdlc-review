@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { Rubric } from "@mrd/contracts";
+import type { Finding, Rubric } from "@mrd/contracts";
 import { createAnalysisModule } from "../../modules/analysis/index.js";
 import type { Modules } from "../modules.js";
-import { designFindings, pool, reviewByAreas } from "../workflows/review-areas.js";
+import { designFindings, overlapsFinding, pool, reviewByAreas } from "../workflows/review-areas.js";
 
 const analysis = createAnalysisModule();
 const mkDiff = (p: string, n = 5) => `diff --git a/${p} b/${p}\n--- a/${p}\n+++ b/${p}\n@@ -1,1 +1,${n} @@ fn()\n${Array.from({ length: n }, (_, i) => `+line ${i}`).join("\n")}\n`;
@@ -90,6 +90,30 @@ describe("reviewByAreas (T2→T3→T4)", () => {
     assert.equal(fs[0]!.category, "arch");
     assert.equal(fs[0]!.severity, "major");
     assert.ok(fs[0]!.title.startsWith("Thiết kế (A): Sai lớp."));
+  });
+
+  it("designFindings: bỏ mối quan tâm đã có finding ở dòng code nói tới, giữ mối quan tâm khác", () => {
+    const line: Finding = { category: "correctness", ruleId: "COR-01", severity: "blocker", kind: "issue", title: "Thẻ báo đã xử lý dù dữ liệu bị từ chối", file: "a.ts", lineStart: 252, why: "finish() trả kết quả bình thường; ConversationSurfaceService giữ biểu mẫu khi FAILED, còn ChatChannelConsumer gọi close('answered').", confidence: 0.99, source: "ai" };
+    const design = { verdict: "rework" as const, summary: "", focus: [], splitSuggestion: "", concerns: [
+      { area: null, severity: "major" as const, text: "ChatChannelConsumer.answer đóng thẻ answered khi runner trả về, trong khi ConversationSurfaceService.handle biểu diễn lỗi tool bằng actionResult." },
+      { area: null, severity: "major" as const, text: "MR gộp hai tính năng không liên quan nên khó rollback từng phần." },
+    ] };
+    const fs = designFindings(design, rubric, [line]);
+    assert.equal(fs.length, 1);
+    assert.match(fs[0]!.title, /gộp hai tính năng/);
+    assert.equal(designFindings(design, rubric).length, 2, "không có finding khác thì giữ cả hai");
+    assert.ok(overlapsFinding(design.concerns[0]!.text, line) && !overlapsFinding(design.concerns[1]!.text, line));
+  });
+
+  it("designFindings: tiêu đề không lặp lại cả đoạn trong phần 'vì sao' và cắt ở ranh giới từ", () => {
+    const [a, b] = designFindings({ verdict: "rework", summary: "", focus: [], splitSuggestion: "", concerns: [
+      { area: null, severity: "major", text: "Câu ngắn gọn. Phần giải thích chi tiết đi sau." },
+      { area: null, severity: "major", text: `${"Rất dài ".repeat(30)}kết thúc không có dấu chấm` },
+    ] }, rubric);
+    assert.equal(a!.title, "Thiết kế: Câu ngắn gọn.");
+    assert.equal(a!.why, "Phần giải thích chi tiết đi sau.");
+    assert.ok(b!.title.endsWith("…") && b!.title.length <= 125 && !/\s…$/.test(b!.title));
+    assert.ok(b!.why.includes("kết thúc không có dấu chấm"));
   });
 
   it("pool giữ thứ tự và giới hạn song song", async () => {

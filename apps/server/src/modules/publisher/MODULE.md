@@ -18,4 +18,5 @@ Không cần port.
 
 ## Quyết định
 - Tách "dựng nội dung" khỏi "gửi": việc gửi là của `scm`, ghép hai bên là của `app/workflows`.
-- Hỗ trợ `vi` và `en`; minor/nit gộp trong `<details>` để comment gọn.
+- Hỗ trợ `vi` và `en`.
+- Comment tổng hợp gọn: phần hiện ngay chỉ có điểm, tóm tắt ≤ 2 câu và tối đa 5 việc cần sửa trước (kèm một dòng gợi ý); điểm theo hạng mục, chi tiết từng vấn đề, góp ý nhỏ, câu hỏi, điểm tốt nằm trong `<details>`. Giao diện soạn comment (`features/reviews/details-md.ts`) chuyển `<details>` qua lại để không làm hỏng khi sửa bản nháp.
