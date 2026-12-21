@@ -41,4 +41,6 @@ Không cần port ngoài (I/O qua `infra/`: tiến trình CLI, HTTP).
 
 ## Provider tự mô tả (quy ước mở rộng)
 Mỗi provider khai báo một `ProviderDescriptor` cạnh bản cài đặt (`infra/*.ts`): `capabilities` (review, chat, repoAccess, chatTools, images), `auth` (`none` hoặc `apiKey{keyId, envName, optional}`) và `models` gợi ý. Code khác **không so tên provider** mà đọc khả năng: prompt đưa harness vào hay để agent tự đọc theo `repoAccess`; chat mở công cụ theo `chatTools`; ảnh theo `images`.
+
+**Chat bằng Codex CLI** (`ask` trong `infra/codex-cli.ts`): `codex exec --json` chỉ-đọc, `approval_policy="never"`, bỏ `~/.codex/config.toml` (`--ignore-user-config`) để plugin/MCP riêng của người dùng không lọt vào chat. Tool của app gắn bằng `-c mcp_servers.<tên>.url=…` kèm `default_tools_approval_mode="approve"` (thiếu cờ này mọi lần gọi tool bị từ chối vì exec không hỏi được). Ảnh truyền bằng `-i`. Luồng sự kiện đọc ở `domain/codex-events.ts`; Codex không báo chi phí nên `costUsd` là null, token lấy từ `turn.completed`.
 Thêm provider mới = viết `infra/<tên>.ts` (provider + descriptor) và thêm một dòng vào `registry` ở `api.ts`. Cài đặt (`providerModels`, `aiRoles`), ô nhập khoá (`/api/ai-keys/:keyId`) và giao diện chọn provider/model tự có, không cần thêm khoá cài đặt hay sửa web.
