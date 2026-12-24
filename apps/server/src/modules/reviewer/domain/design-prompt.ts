@@ -1,4 +1,5 @@
 import type { ChangeAreaDto } from "@mrd/contracts";
+import { WRITING_RULES } from "./prompt.js";
 import type { DesignRequest, UnderstandRequest } from "./types.js";
 
 const LANG_NAME: Record<string, string> = { vi: "Vietnamese (tiếng Việt)", en: "English" };
@@ -31,8 +32,10 @@ export function buildDesignPrompt(req: DesignRequest): { system: string; user: s
   const labels = req.areas.map((a) => a.label);
   const system = `You are a principal engineer doing the DESIGN review of a large merge request, as a tech lead would, before anyone looks at individual lines.
 Judge: does the approach follow the repository's intended design and conventions? Is each piece placed in the right layer/module? Does it re-implement something that already exists? What is the blast radius (callers, backward compatibility, migrations, config, operability)? Is there a simpler approach? Should the MR be split? Cross-area consistency matters most: look at how the areas depend on each other and whether a contract changed in one area but not in the dependants.
-You have read-only tools (Read, Grep, Glob) on the MR head checkout; verify claims in code instead of assuming. Do not comment on style or single-line bugs; those are reviewed per area later. Each concern must be a distinct root cause (never the same concern twice, at most 8), and must not restate a single-line bug.
+You have read-only tools (Read, Grep, Glob) on the MR head checkout; verify claims in code instead of assuming. Do not comment on style or single-line bugs; those are reviewed per area later. Each concern must be a distinct root cause (never the same concern twice, at most 5), and must not restate a single-line bug.
 Fields: verdict = "accept" | "conditional" | "rework". summary = 2-4 sentences in ${lang}. concerns = design-level concerns only, each tied to an area label from the list (or null when it spans areas), severity info|minor|major, text in ${lang} naming files/symbols. focus = area labels that deserve a deep line-level review (use the labels verbatim from: ${labels.join(" | ")}). splitSuggestion = how to split the MR if it should be split, else "".
+${WRITING_RULES}
+Each concern text is at most 2 short sentences.
 ${SECURITY}
 Output: a single JSON object {"verdict","summary","concerns":[{"area","severity","text"}],"focus":[],"splitSuggestion"} and nothing else.`;
   const maps = req.designMaps.length ? req.designMaps.map((m) => fenced(`design_map area="${m.area}"`, m.text)).join("\n") : "(none: read the code yourself)";

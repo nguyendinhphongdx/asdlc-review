@@ -43,7 +43,7 @@ export function areaKey(path: string, role: FileRole): string {
   return out.join("/");
 }
 
-const labelOf = (id: string) => (id === "docs" ? "Tài liệu" : id === "config" ? "Cấu hình & CI" : id === "(root)" ? "Thư mục gốc" : id);
+const labelOf = (id: string) => (id === "docs" ? "Tài liệu" : id === "config" ? "Cấu hình & CI" : id === "(root)" ? "Thư mục gốc" : id === "other" ? "Khác" : id);
 
 /** Import tương đối trong dòng thêm vào → đường dẫn đích (không đuôi) để so với file của các khu vực khác. */
 function importedStems(file: DiffFile): string[] {
@@ -65,6 +65,15 @@ function importedStems(file: DiffFile): string[] {
 
 const stem = (p: string) => p.replace(/\.[a-z0-9]+$/i, "").replace(/\/index$/, "");
 
+/** Khu vực dưới ngưỡng này (số dòng đổi) không đáng một lượt review riêng. */
+const SMALL_AREA_LINES = 100;
+/** MR dưới cả hai ngưỡng thì review một lượt: tách ra tốn gấp nhiều lần mà diff vẫn đủ nhỏ để đọc cùng lúc. */
+const SPLIT_FILES = 40;
+const SPLIT_LINES = 1500;
+
+/** File phụ trợ: không chứa logic đáng soi riêng và không thuộc đường dẫn nhạy cảm. */
+const isSupporting = (f: AreaFileDto) => f.role === "docs" || (!RISK_PATH.some(([re]) => re.test(f.path)) && (f.role === "config" || /(^|\/)(i18n|locales?|dto|types?)(\/|\.)/i.test(f.path)));
+
 export interface AreaOptions {
   /** Số khu vực tối đa; nhỏ hơn thì gộp khu vực nhỏ nhất vào "Khác". */
   maxAreas?: number;
@@ -85,6 +94,13 @@ export function buildAreas(files: ChangedFile[], opts: AreaOptions = {}): Change
     if (role === "generated") continue;
     const key = areaKey(f.path, role);
     byKey.set(key, [...(byKey.get(key) ?? []), { path: f.path, additions: f.additions, deletions: f.deletions, role }]);
+  }
+
+  // Mỗi khu vực là ít nhất một lượt gọi AI đọc lại cả ngữ cảnh: các khu vực phụ trợ nhỏ (tài liệu, cấu hình, i18n, dto, kiểu) gộp chung một lượt; khu vực có logic giữ riêng.
+  const tiny = [...byKey.entries()].filter(([, fs]) => fs.reduce((s, f) => s + f.additions + f.deletions, 0) < SMALL_AREA_LINES && fs.every(isSupporting));
+  if (tiny.length >= 2) {
+    for (const [k] of tiny) byKey.delete(k);
+    byKey.set("other", [...(byKey.get("other") ?? []), ...tiny.flatMap(([, fs]) => fs)]);
   }
 
   // Gộp khu vực nhỏ nhất vào "Khác" nếu nhiều hơn maxAreas (giữ docs/config nếu không phải nhỏ nhất).
@@ -134,8 +150,8 @@ export function buildAreas(files: ChangedFile[], opts: AreaOptions = {}): Change
 export interface SplitDecision { split: boolean; reason: string }
 /** MR đủ lớn/đủ nhiều khu vực thì review theo khu vực; nhỏ thì giữ một lượt (rẻ hơn). */
 export function shouldSplit(input: { files: number; lines: number; areas: number; omitted: number; maxFiles?: number; maxLines?: number }): SplitDecision {
-  const maxFiles = input.maxFiles ?? 15;
-  const maxLines = input.maxLines ?? 1200;
+  const maxFiles = input.maxFiles ?? SPLIT_FILES;
+  const maxLines = input.maxLines ?? SPLIT_LINES;
   if (input.omitted > 0) return { split: true, reason: `diff vượt ngân sách (${input.omitted} file sẽ bị bỏ nếu review một lượt)` };
   if (input.areas >= 2 && (input.files > maxFiles || input.lines > maxLines)) return { split: true, reason: `MR lớn (${input.files} file, ${input.lines} dòng, ${input.areas} khu vực)` };
   return { split: false, reason: input.areas < 2 ? "chỉ một khu vực" : "MR nhỏ, review một lượt" };

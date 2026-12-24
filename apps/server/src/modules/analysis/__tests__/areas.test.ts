@@ -41,6 +41,16 @@ describe("analysis.areas (T0)", () => {
     assert.deepEqual(a.find((x) => x.id === "src/a")!.dependsOn, ["src/b"]);
   });
 
+  it("shouldSplit: MR cỡ vừa (26 file, 471 dòng) review một lượt", () => {
+    assert.equal(api.shouldSplit({ files: 26, lines: 471, areas: 4, omitted: 0 }).split, false);
+    assert.equal(api.shouldSplit({ files: 41, lines: 100, areas: 2, omitted: 0 }).split, true);
+    assert.equal(api.shouldSplit({ files: 10, lines: 1600, areas: 2, omitted: 0 }).split, true);
+  });
+  it("gộp khu vực phụ trợ nhỏ vào 'Khác', khu vực có logic giữ riêng", () => {
+    const f = (path: string) => ({ path, additions: 10, deletions: 0 });
+    const areas = api.areas({ files: [f("apps/web/i18n/vi.json"), f("packages/shared/dto/a.ts"), f("docs/a.md"), f("apps/api/orders/service.ts")] as never });
+    assert.deepEqual(areas.map((a) => a.label).sort(), ["Khác", "apps/api/orders"]);
+  });
   it("shouldSplit: nhỏ thì không, lớn/vượt ngân sách thì có", () => {
     assert.equal(api.shouldSplit({ files: 4, lines: 100, areas: 2, omitted: 0 }).split, false);
     assert.equal(api.shouldSplit({ files: 40, lines: 3000, areas: 4, omitted: 0 }).split, true);
