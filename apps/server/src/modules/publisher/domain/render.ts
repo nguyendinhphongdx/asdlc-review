@@ -10,85 +10,76 @@ const bar = (n: number) => `${"█".repeat(Math.round(n / 10))}${"░".repeat(10
 const esc = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
 const isActionable = (f: Finding) => f.kind === "issue" && f.confidence >= 0.4;
 
-function findingBlock(f: RF, t: ReturnType<typeof dict>): string {
-  const parts = [`**${f.title}**${f.ruleId ? ` · \`${f.ruleId}\`` : ""} ${where(f)}`.trim()];
-  if (f.why) parts.push(`${t.why}: ${f.why}`);
-  if (f.evidence) parts.push("```\n" + f.evidence + "\n```");
-  if (f.suggestion) parts.push(`${t.suggestion}: ${f.suggestion}`);
-  if (f.question) parts.push(`❓ ${f.question}`);
-  if (f.confidence < 0.7) parts.push(`_(độ tin cậy ${Math.round(f.confidence * 100)}%)_`);
-  return parts.join("\n\n");
+/** Rào code dài hơn mọi chuỗi ``` nằm trong đoạn code, để nội dung repo không thoát ra ngoài khối. */
+function code(snippet: string, file: string | null | undefined): string {
+  const longest = Math.max(2, ...(snippet.match(/`+/g) ?? []).map((x) => x.length));
+  const fence = "`".repeat(longest + 1);
+  const lang = /\.([a-z0-9]{1,6})$/i.exec(file ?? "")?.[1]?.toLowerCase() ?? "";
+  return `${fence}${lang}\n${snippet}\n${fence}`;
 }
 
-/** Lấy tối đa `n` câu đầu (và không quá `max` ký tự); trả thêm cờ cho biết có bị cắt không. */
-function lead(text: string, n: number, max: number): { text: string; cut: boolean } {
+/** Link tới đúng dòng ở commit đã review (suy từ link MR); không suy được thì chỉ ghi đường dẫn. */
+function place(f: Finding, mr: ReviewReport["mr"]): string {
+  if (!f.file) return "";
+  const label = `\`${f.file}${f.lineStart ? `:${f.lineStart}` : ""}\``;
+  const m = /^(https?:\/\/.+?)(\/-\/merge_requests\/\d+|\/pull\/\d+)/.exec(mr.webUrl);
+  if (!m) return label;
+  const gitlab = m[2]!.startsWith("/-/");
+  const end = f.lineStart && f.lineEnd && f.lineEnd > f.lineStart ? `-${gitlab ? "" : "L"}${f.lineEnd}` : "";
+  const path = f.file.split("/").map(encodeURIComponent).join("/");
+  return `[${label}](${m[1]}${gitlab ? "/-" : ""}/blob/${mr.headSha}/${path}${f.lineStart ? `#L${f.lineStart}${end}` : ""})`;
+}
+
+/** Ghép các câu rời của AI thành một đoạn, câu nào thiếu dấu chấm thì thêm. */
+const sentences = (...parts: (string | null | undefined)[]) =>
+  parts.map((p) => p?.trim()).filter(Boolean).map((p) => (/[.!?。:…][`)"']*$/.test(p!) ? p : `${p}.`)).join(" ");
+
+/** Vấn đề là gì; chưa chắc thì nói ngay từ đầu chứ không chêm ở cuối. */
+const problem = (f: RF, t: ReturnType<typeof dict>) => (f.confidence < 0.7 && f.why ? `${t.unsure} ${sentences(f.why)}` : sentences(f.why));
+
+/** Code dẫn chứng rồi tới cách sửa. */
+const fix = (f: RF) => [f.evidence ? code(f.evidence, f.file) : "", sentences(f.suggestion), f.question?.trim() ?? ""].filter(Boolean);
+
+/** Lấy tối đa `n` câu đầu và không quá `max` ký tự. */
+function lead(text: string, n: number, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
-  let out = flat.split(/(?<=[.!?。])\s/).slice(0, n).join(" ");
-  if (out.length > max) out = `${out.slice(0, max - 1).trimEnd()}…`;
-  return { text: out, cut: out.length < flat.length };
-}
-
-/** Mỗi việc cần sửa trước: một dòng tiêu đề + một dòng gợi ý ngắn. */
-function topLine(f: RF, i: number, t: ReturnType<typeof dict>): string {
-  const head = `${i + 1}. ${t.severity[f.severity]!.split(" ")[0]} **${f.title}** ${where(f)}`.trim();
-  const tip = f.suggestion ? lead(f.suggestion, 1, 140).text : "";
-  // Hai dấu cách cuối dòng = xuống dòng cứng (giữ nguyên khi qua ô soạn của giao diện).
-  return tip ? `${head}  \n   ↳ ${tip}` : head;
+  const out = flat.split(/(?<=[.!?。])\s/).slice(0, n).join(" ");
+  return out.length > max ? `${out.slice(0, max - 1).trimEnd()}…` : out;
 }
 
 const TOP_FIX = 5;
 
 /**
- * Comment tổng hợp: phần nhìn thấy ngay chỉ gồm điểm, tóm tắt 1–2 câu và vài việc cần sửa trước;
- * mọi chi tiết (điểm theo hạng mục, từng vấn đề, góp ý nhỏ, câu hỏi, điểm tốt) nằm trong các mục thu gọn.
+ * Comment tổng hợp, viết như một người review: vài câu nhận xét, những chỗ nên sửa trước (kèm link tới dòng),
+ * phần giải thích và code dẫn chứng thu gọn. Điểm số và thống kê chỉ hiện trong app.
  */
 export function renderSummary(r: ReviewReport): string {
   const t = dict(r.language);
-  const s = r.score;
-  const issues = r.findings.filter(isActionable);
-  const heavy = issues.filter((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK.major).sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || b.confidence - a.confidence);
+  const issues = r.findings.filter(isActionable).sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || b.confidence - a.confidence);
+  const heavy = issues.filter((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK.major);
   const light = issues.filter((f) => SEVERITY_RANK[f.severity] < SEVERITY_RANK.major);
-  const questions = r.findings.filter((f) => f.question && (f.kind === "question" || f.kind === "issue"));
-  const details = (summary: string, body: string[]) => ["<details>", `<summary>${summary}</summary>`, "", ...body, "", "</details>", ""];
+  const top = heavy.slice(0, TOP_FIX);
+  const questions = r.findings.filter((f) => f.kind === "question" && f.question);
+  const details = (summary: string, lines: string[]) => ["<details>", `<summary>${summary}</summary>`, "", ...lines, "</details>", ""];
+  const oneLine = (f: RF) => `- ${f.title}${f.file ? ` (${place(f, r.mr)})` : ""}`;
 
-  const out: string[] = [SUMMARY_MARKER, `## ${t.title}`, ""];
-  out.push(`| ${t.score} | ${t.grade} | |`, "|:--:|:--:|:--|", `| **${s.total}/100** | **${s.grade}** | ${t.verdict[s.verdict]} |`, "");
-  if (s.gates.length) out.push(`> ⚠️ **${t.gates}:** ${s.gates.map((g) => `${g.reason} (≤ ${g.cap})`).join("; ")}`, "");
-  if (r.omittedFiles?.length) out.push(`> ℹ️ ${t.partial(r.omittedFiles.length)}: ${r.omittedFiles.slice(0, 10).map((f) => `\`${f}\``).join(", ")}${r.omittedFiles.length > 10 ? ", …" : ""}`, "");
-  const sum = r.summary ? lead(r.summary, 2, 360) : null;
-  if (sum) out.push(sum.text, "");
+  const out: string[] = [SUMMARY_MARKER];
+  const opening = r.summary ? lead(r.summary, 2, 360) : "";
+  if (opening) out.push(opening, "");
+  if (r.omittedFiles?.length) out.push(`${t.partial(r.omittedFiles.length)}: ${r.omittedFiles.slice(0, 10).map((f) => `\`${f}\``).join(", ")}${r.omittedFiles.length > 10 ? ", …" : ""}`, "");
 
-  // Việc cần sửa trước: chỉ vài mục nặng nhất, mỗi mục một–hai dòng.
-  out.push(`### ${t.topFix}`);
-  if (!heavy.length) out.push(t.none, "");
+  if (!heavy.length) out.push(light.length ? t.onlyMinor : t.clean, "");
   else {
-    out.push(...heavy.slice(0, TOP_FIX).map((f, i) => topLine(f, i, t)), "");
-    if (heavy.length > TOP_FIX) out.push(`_${t.moreIssues(heavy.length - TOP_FIX)}_`, "");
+    out.push(t.fixFirst(top.length, r.score.verdict === "request_changes"), "");
+    // Hai dấu cách cuối dòng = xuống dòng cứng (giữ nguyên khi qua ô soạn của giao diện).
+    out.push(...top.map((f, i) => [`${i + 1}. **${f.title}**${f.file ? ` · ${place(f, r.mr)}` : ""}`, problem(f, t)].filter(Boolean).join("  \n   ")), "");
+    const proof = top.map((f, i) => ({ f, i, lines: fix(f) })).filter((x) => x.lines.length);
+    if (proof.length) out.push(...details(t.proof, proof.flatMap(({ f, i, lines }) => [`**${i + 1}. ${f.title}**`, "", ...lines.flatMap((x) => [x, ""])])));
   }
-  const counts = (["blocker", "critical", "major", "minor", "nit"] as Severity[]).map((sev) => [sev, issues.filter((f) => f.severity === sev).length] as const).filter(([, n]) => n > 0);
-  if (counts.length) out.push(`**${t.totals}:** ${counts.map(([sev, n]) => `${t.severity[sev]!.split(" ")[0]} ${n}`).join(" · ")}`, "");
-
-  // Chi tiết thu gọn.
-  if (sum?.cut || r.intent) out.push(...details(t.summary, [...(sum?.cut ? [r.summary!, ""] : []), ...(r.intent ? [`**${t.intent}:** ${r.intent}`] : [])]));
-  out.push(...details(t.categories, [`| ${t.category} | ${t.score} | | ${t.weight} |`, "|:--|--:|:--|--:|", ...s.categories.map((c) => `| ${esc(c.name)} | ${c.score} | \`${bar(c.score)}\` | ${c.weight} |`)]));
-  if (heavy.length) {
-    const body: string[] = [];
-    for (const sev of ["blocker", "critical", "major"] as Severity[]) {
-      const group = heavy.filter((f) => f.severity === sev);
-      if (!group.length) continue;
-      body.push(`#### ${t.severity[sev]} (${group.length})`, "");
-      group.forEach((f, i) => body.push(`${i + 1}. ${findingBlock(f, t).replace(/\n/g, "\n   ")}`, ""));
-    }
-    out.push(...details(`${t.allIssues} (${heavy.length})`, body));
-  }
-  if (light.length) out.push(...details(`${t.minor} (${light.length})`, light.map((f) => `- ${t.severity[f.severity]} ${f.title} ${where(f)}${f.suggestion ? ` — ${f.suggestion}` : ""}`)));
-  if (questions.length) out.push(...details(`${t.questions} (${Math.min(questions.length, 8)})`, questions.slice(0, 8).map((f) => `- ${f.question} ${where(f)}`)));
-  if (r.strengths.length) out.push(...details(t.strengths, r.strengths.slice(0, 5).map((x) => `- ${x}`)));
-
-  out.push("---");
-  out.push(`<sub>${t.stats}: ${r.stats.filesChanged} ${t.files}, +${r.stats.additions}/−${r.stats.deletions} · ${r.frameworkLabel} · ${r.provider} · ${r.stats.durationSec}s · commit \`${r.mr.headSha.slice(0, 8)}\``);
-  if (r.harnessFiles.length) out.push(`<br>${t.harness}: ${r.harnessFiles.slice(0, 8).map((x) => `\`${x}\``).join(", ")}${r.harnessFiles.length > 8 ? ` +${r.harnessFiles.length - 8}` : ""}`);
-  out.push(`<br>${t.rescore}${r.dashboardUrl ? ` · [${t.dashboard}](${r.dashboardUrl})` : ""} · ${t.footer}</sub>`);
+  const rest = [...heavy.slice(TOP_FIX), ...light];
+  if (rest.length) out.push(...details(t.more(rest.length), [...rest.map(oneLine), ""]));
+  if (questions.length) out.push(t.questions, "", ...questions.slice(0, 3).map((f) => `- ${f.question}${f.file ? ` (${place(f, r.mr)})` : ""}`), "");
+  out.push(`<sub>${t.signature}${r.dashboardUrl ? ` · [${t.dashboard}](${r.dashboardUrl})` : ""}</sub>`);
   return out.join("\n");
 }
 
@@ -101,7 +92,7 @@ export function selectInline(findings: RF[], minSeverity: Severity, max: number)
 
 export function renderInline(f: RF, language: string): string {
   const t = dict(language);
-  return `${INLINE_MARKER}\n${t.severity[f.severity]} · ${findingBlock(f, t)}`;
+  return [`${INLINE_MARKER}\n**${f.title}**`, problem(f, t), ...fix(f), `<sub>${t.signature}</sub>`].filter(Boolean).join("\n\n");
 }
 
 export interface StatusView {

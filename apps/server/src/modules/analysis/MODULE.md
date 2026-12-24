@@ -22,3 +22,6 @@ Không cần port.
 - Finding tĩnh có `source: "static"` và confidence cao; được đưa cho reviewer AI làm bằng chứng và tính điểm như finding thường.
 - Category phát ra bám phân loại mặc định của framework ASDLC; `scoring` ưu tiên map theo `ruleId` trong rubric.
 - Evidence của secret luôn bị che, không bao giờ ghi giá trị thật.
+
+## Dẫn chứng
+`anchorEvidence(content, finding)` tìm đoạn AI trích trong file thật và cắt lại từ file (che chuỗi giống bí mật). Không tìm thấy = finding không có căn cứ; workflow `app/workflows/evidence.ts` bỏ nó trước khi chấm điểm.

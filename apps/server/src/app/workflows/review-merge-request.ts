@@ -1,4 +1,5 @@
 import { checkMrDescription, descriptionFindings } from "./mr-description.js";
+import { verifyEvidence } from "./evidence.js";
 import { canBuildOn, carryOverFindings, mergeChecks } from "./incremental.js";
 import { designFindings, reviewByAreas, type AreaFlowResult } from "./review-areas.js";
 import { viewFor, type AreaReportDto, type Finding, type ReviewJobData, type ReviewReport } from "@mrd/contracts";
@@ -195,8 +196,15 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         const r = (ai.review.overview.length || !inc || !previous ? ai.review.overview : previous.overview.map((o) => ({ id: o.id, text: o.text, bullets: o.bullets, verdict: o.verdict }))).find((o) => o.id === s.id);
         return r ? [{ id: s.id, title: s.title, kind: s.kind, text: r.text, bullets: r.bullets, verdict: s.kind === "verdict" ? (r.verdict ?? null) : null }] : [];
       });
-      const aiFindings = ai.review.findings.map((x): Finding => ({ ...x, source: "ai" }));
-      const findings: Finding[] = [...analysis.findings, ...descriptionFindings(mrDescription, fw.rubric.mrDescription, fw.rubric.categories[0]?.id ?? "scope"), ...(f ? [...f.findings, ...designFindings(f.design, fw.rubric, [...analysis.findings, ...f.findings, ...aiFindings])] : []), ...carried, ...aiFindings];
+      // Dẫn chứng phải là code thật: đối chiếu với checkout trước khi chấm điểm và đăng.
+      const changed = new Set(ws.numstat.map((n) => n.file));
+      const check = (list: Finding[]) => verifyEvidence(dir, list, changed, m.analysis.anchorEvidence);
+      const main = await check(ai.review.findings.map((x): Finding => ({ ...x, source: "ai" })));
+      const byArea = await check(f?.findings ?? []);
+      const dropped = [...main.dropped, ...byArea.dropped];
+      if (dropped.length) emit("review", "warn", `Bỏ ${dropped.length} finding vì không tìm thấy dẫn chứng trong code: ${dropped.slice(0, 5).map((d) => `${d.title} (${d.file})`).join("; ")}`);
+      const aiFindings = main.findings;
+      const findings: Finding[] = [...analysis.findings, ...descriptionFindings(mrDescription, fw.rubric.mrDescription, fw.rubric.categories[0]?.id ?? "scope"), ...(f ? [...byArea.findings, ...designFindings(f.design, fw.rubric, [...analysis.findings, ...byArea.findings, ...aiFindings])] : []), ...carried, ...aiFindings];
       const score = await stage("score", () => m.scoring.score({ rubric: fw.rubric, findings, changedLines: analysis.changedLines }));
       const scored = findings.map((f, i) => ({ ...f, deduction: score.deductions[i] ?? 0 }));
 

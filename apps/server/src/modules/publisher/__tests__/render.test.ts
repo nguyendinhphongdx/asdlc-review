@@ -16,24 +16,23 @@ const report: ReviewReport = {
 
 describe("publisher", () => {
   const api = createPublisherModule();
-  it("summary có marker, điểm và finding", () => {
+  it("summary có marker và finding; không có điểm, emoji, mã rule hay bảng", () => {
     const md = api.renderSummary(report);
     assert.ok(md.includes(api.summaryMarker));
-    assert.ok(md.includes("72.5/100"));
-    assert.ok(md.includes("Trùng lặp util"));
-    assert.ok(md.includes("<details>"));
+    assert.ok(md.includes("Trùng lặp util") && md.includes("AI reviewer"));
+    assert.ok(!md.includes("72.5") && !md.includes("ARC-03") && !md.includes("|--") && !/[🛑🔴🟠🟡⚪✅❌💬⚠️]/u.test(md));
   });
   it("inline chỉ chọn finding đủ mức nghiêm trọng", () => {
     const inl = api.renderInline(report, { minSeverity: "major", max: 5 });
     assert.equal(inl.length, 1);
     assert.equal(inl[0]!.line, 10);
   });
-  it("comment gọn: phần nhìn thấy chỉ có tóm tắt ngắn và tối đa 5 việc cần sửa, chi tiết nằm trong mục thu gọn", () => {
+  it("phần nhìn thấy: nhận xét ngắn và tối đa 5 chỗ nên sửa; giải thích và code nằm trong mục thu gọn", () => {
     const many: ReviewReport = {
       ...report,
-      summary: "Câu một. Câu hai. Câu ba rất dài không nên hiện ở phần đầu.",
+      summary: "Câu một. Câu hai. Câu ba rất dài không nên hiện.",
       findings: [
-        ...Array.from({ length: 8 }, (_, i) => ({ category: "x", ruleId: "COR-01", severity: (i < 2 ? "blocker" : "major") as "blocker" | "major", kind: "issue" as const, title: `Lỗi số ${i + 1}`, file: `src/f${i}.ts`, lineStart: i + 1, why: "lý do dài", suggestion: "Sửa như sau. Câu thứ hai không hiện.", confidence: 0.9, source: "ai" as const, deduction: 10 })),
+        ...Array.from({ length: 8 }, (_, i) => ({ category: "x", ruleId: "COR-01", severity: (i < 2 ? "blocker" : "major") as "blocker" | "major", kind: "issue" as const, title: `Lỗi số ${i + 1}`, file: `src/f${i}.ts`, lineStart: i + 1, why: "lý do dài", evidence: "const a = 1;", suggestion: "Sửa như sau.", confidence: 0.9, source: "ai" as const, deduction: 10 })),
         report.findings[1]!,
       ],
     };
@@ -41,16 +40,26 @@ describe("publisher", () => {
     const [visible] = md.split("<details>");
     assert.ok(visible!.includes("Câu hai.") && !visible!.includes("Câu ba"));
     assert.equal((visible!.match(/^\d+\. /gm) ?? []).length, 5);
-    assert.ok(visible!.includes("…và 3 vấn đề khác"));
-    assert.ok(visible!.includes("↳ Sửa như sau.") && !visible!.includes("Câu thứ hai"));
-    assert.ok(!visible!.includes("lý do dài"), "phần Vì sao phải nằm trong chi tiết");
-    assert.ok(md.includes("<summary>Chi tiết các vấn đề (8)</summary>") && md.includes("lý do dài"));
-    assert.ok(md.includes("<summary>Tóm tắt</summary>") && md.includes("Câu ba rất dài"));
-    assert.match(visible!, /Tổng cộng:.*🛑 2.*🟠 6.*🟡 1/);
+    assert.ok(visible!.includes("lý do dài.") && !visible!.includes("const a = 1;"), "vấn đề đọc được ngay, code thu gọn");
+    assert.ok(md.includes("```ts\nconst a = 1;\n```"));
+    assert.ok(md.includes("<summary>Góp ý khác (4)</summary>"));
   });
-  it("không có vấn đề nặng thì ghi rõ và không có mục chi tiết vấn đề", () => {
+  it("link tới đúng dòng ở commit đã review, đúng dạng GitLab và GitHub", () => {
+    const at = (webUrl: string) => api.renderSummary({ ...report, mr: { ...report.mr, webUrl } });
+    assert.ok(at("https://git.example.com/g/p/-/merge_requests/1").includes("(https://git.example.com/g/p/-/blob/abcdef123456/src/a.ts#L10)"));
+    assert.ok(at("https://github.com/o/r/pull/1").includes("(https://github.com/o/r/blob/abcdef123456/src/a.ts#L10)"));
+  });
+  it("code chứa ``` không thoát ra khỏi khối trích", () => {
+    const md = api.renderInline({ ...report, findings: [{ ...report.findings[0]!, evidence: "const s = \"```\";" }] }, { minSeverity: "major", max: 1 })[0]!.body;
+    assert.ok(md.includes("````ts\n"));
+  });
+  it("chưa chắc thì nói từ đầu đoạn, không chêm ở cuối", () => {
+    const body = api.renderInline({ ...report, findings: [{ ...report.findings[0]!, confidence: 0.5 }] }, { minSeverity: "major", max: 1 })[0]!.body;
+    assert.ok(body.includes("Mình chưa chắc, bạn kiểm tra lại giúp: đã có sẵn."));
+  });
+  it("không có vấn đề thì nói rõ", () => {
     const md = api.renderSummary({ ...report, findings: [] });
-    assert.ok(md.includes("Không phát hiện vấn đề"));
-    assert.ok(!md.includes("Chi tiết các vấn đề"));
+    assert.ok(md.includes("không thấy vấn đề"));
+    assert.ok(!md.includes("<details>"));
   });
 });
