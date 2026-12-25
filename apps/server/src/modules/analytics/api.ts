@@ -1,4 +1,5 @@
-import type { DateRange, LeaderboardRow, OverviewStats, Report, UsageFilterDto, UsageReportDto } from "@mrd/contracts";
+import type { DashboardDto, DateRange, LeaderboardRow, OverviewStats, Report, UsageFilterDto, UsageReportDto } from "@mrd/contracts";
+import { computeDashboard } from "./domain/dashboard.js";
 import { applyFilter, computeUsage } from "./domain/usage.js";
 import { leaderboardCsv, reportMarkdown } from "./domain/export.js";
 import { computeByRepo, computeLeaderboard, computeOverview } from "./domain/metrics.js";
@@ -13,6 +14,8 @@ export interface AnalyticsDeps {
 
 export interface AnalyticsApi {
   overview(range: DateRange): Promise<OverviewStats>;
+  /** Số liệu cho biểu đồ trang Tổng quan, kèm so sánh với kỳ liền trước. */
+  dashboard(range: DateRange): Promise<DashboardDto>;
   leaderboard(range: DateRange): Promise<LeaderboardRow[]>;
   report(range: DateRange): Promise<Report>;
   exportMarkdown(range: DateRange, repoNames?: Record<string, string>): Promise<string>;
@@ -39,6 +42,11 @@ export function createAnalyticsModule(deps: AnalyticsDeps): AnalyticsApi {
     async overview(range) {
       const { mrs, passScore } = await load(range);
       return computeOverview(mrs, range, passScore);
+    },
+    async dashboard(range) {
+      const before = { from: new Date(range.from.getTime() - (range.to.getTime() - range.from.getTime())), to: new Date(range.from.getTime() - 1) };
+      const [{ mrs, members, passScore }, previous] = await Promise.all([load(range), deps.facts.facts(before)]);
+      return computeDashboard(mrs, previous, members, range, passScore);
     },
     async leaderboard(range) {
       const { mrs, members } = await load(range);

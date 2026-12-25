@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { computeDashboard } from "../domain/dashboard.js";
 import { bayesian, computeLeaderboard, computeOverview, weekStart } from "../domain/metrics.js";
 import type { MrFactRow, RunFact } from "../ports.js";
 
@@ -42,5 +43,29 @@ describe("analytics metrics", () => {
   it("tuần bắt đầu thứ Hai", () => {
     assert.equal(weekStart(new Date("2026-11-08T12:00:00Z")), "2026-11-02"); // Chủ nhật
     assert.equal(weekStart(new Date("2026-11-02T00:00:00Z")), "2026-11-02");
+  });
+});
+
+describe("analytics dashboard", () => {
+  const mrs = [
+    mr("a", [run(50, { additions: 900, findings: [issue("security", "blocker"), issue("conventions", "minor")] }), run(90)], { mergedAt: new Date("2026-11-05T00:00:00Z") }),
+    mr("b", [run(85)]),
+  ];
+  const d = computeDashboard(mrs, [mr("c", [run(60)])], [], range, 70);
+
+  it("mọi mốc thời gian đều có mặt; vấn đề đếm ở lần review đầu", () => {
+    assert.equal(d.granularity, "day");
+    assert.ok(d.buckets.length >= 29);
+    const day = d.buckets.find((b) => b.start === "2026-11-03")!;
+    assert.deepEqual([day.opened, day.reviews, day.findings.high, day.findings.low], [2, 3, 1, 1]);
+    assert.deepEqual(d.categories.map((c) => [c.category, c.total]), [["security", 1], ["conventions", 1]]);
+  });
+  it("phễu lồng nhau, cỡ MR, so kỳ trước", () => {
+    assert.deepEqual(d.funnel, { reviewed: 2, passedFirst: 1, passedFinal: 2, merged: 1 });
+    assert.deepEqual(d.sizeBands.map((b) => b.mrs), [1, 0, 0, 1]);
+    assert.deepEqual([d.totals.avgScore, d.previous.avgScore, d.totals.serious], [87.5, 60, 1]);
+  });
+  it("ít dữ liệu thì không rút nhận xét", () => {
+    assert.deepEqual(computeDashboard(mrs.slice(0, 1), [], [], range, 70).insights, []);
   });
 });

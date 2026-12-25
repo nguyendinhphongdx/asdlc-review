@@ -4,6 +4,7 @@
 Tính metric, bảng xếp hạng (leaderboard) và báo cáo kỳ từ dữ kiện review thô; xuất Markdown/CSV.
 
 ## API
+- `dashboard(range)`: số liệu biểu đồ trang Tổng quan (theo thời gian, cỡ MR, tác giả, repo, loại vấn đề, so kỳ trước, nhận xét tự rút ra; `domain/dashboard.ts`).
 - `overview(range)`, `leaderboard(range)`, `report(range)`, `exportMarkdown(range)`, `exportCsv(range)`.
 
 ## Sự kiện

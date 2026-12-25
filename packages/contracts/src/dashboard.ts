@@ -57,3 +57,45 @@ export interface Report {
   leaderboard: LeaderboardRow[];
   byRepo: RepoBreakdownRow[];
 }
+
+/** Số góp ý theo ba nhóm mức độ (blocker+critical, major, minor+nit). */
+export interface SeverityGroups { high: number; mid: number; low: number }
+
+/** Một mốc trên trục thời gian của trang Tổng quan (ngày, tuần hoặc tháng). */
+export interface DashboardBucketDto {
+  start: string;
+  opened: number;
+  merged: number;
+  reviews: number;
+  avgScore: number | null;
+  findings: SeverityGroups;
+}
+
+export interface DashboardTotalsDto {
+  mrs: number;
+  avgScore: number | null;
+  passRate: number | null;
+  serious: number;
+  leadTimeHours: number | null;
+  costUsd: number;
+}
+
+export interface DashboardDto {
+  granularity: "day" | "week" | "month";
+  passScore: number;
+  totals: DashboardTotalsDto;
+  /** Cùng số liệu của kỳ liền trước, cùng độ dài. */
+  previous: DashboardTotalsDto;
+  buckets: DashboardBucketDto[];
+  /** Chặng đường của MR trong kỳ: mỗi bước là tập con của bước trước. */
+  funnel: { reviewed: number; passedFirst: number; passedFinal: number; merged: number };
+  /** Một điểm cho mỗi MR: cỡ thay đổi và điểm lần đầu. */
+  points: { runId: string; iid: number; title: string; author: string; lines: number; score: number; serious: number }[];
+  sizeBands: { label: string; mrs: number; avgScore: number | null }[];
+  /** Loại vấn đề theo từng mốc thời gian, `counts` thẳng hàng với `buckets`. */
+  categories: { category: string; name: string; total: number; counts: number[] }[];
+  authors: { memberId: string | null; name: string; mrs: number; avgScore: number | null; findings: SeverityGroups }[];
+  repos: { repoId: string; mrs: number; avgScore: number | null; findings: SeverityGroups }[];
+  /** Nhận xét rút ra từ số liệu, chỉ nêu khi đủ dữ liệu. */
+  insights: { tone: "good" | "bad" | "info"; text: string }[];
+}
