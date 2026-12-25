@@ -56,6 +56,7 @@ MRDashboard/
 │  │     │  ├─ repos/            # sổ đăng ký repo + cấu hình theo repo
 │  │     │  ├─ reviews/          # lưu MR, run, finding, score (lịch sử review)
 │  │     │  ├─ analytics/        # metric, leaderboard, báo cáo kỳ
+│  │     │  ├─ coaching/         # hồ sơ phát triển thành viên, kế hoạch cải thiện
 │  │     │  └─ settings/         # cấu hình runtime chỉnh từ UI
 │  │     │
 │  │     └─ app/                 # ★ nơi duy nhất được import nhiều module
@@ -173,6 +174,7 @@ Quy ước: ngoài module, chỉ được `import … from "modules/<name>"` (t�
 | **repos** | Sổ repo được theo dõi và cấu hình theo repo (framework, provider, auto-review) | `Repo*` | `register`, `get(platform, path)`, `list`, `update` | `repos.repo.changed` | – |
 | **reviews** | Lưu và truy vấn lịch sử MR/run/finding/điểm | `Review*` | `startRun`, `finishRun`, `getRun`, `listRuns`, `latestForMr`, `findingsOf`, `facts(range)` | `reviews.run.completed` | `Clock` |
 | **analytics** | Tính metric, leaderboard, báo cáo kỳ | cache tổng hợp (tuỳ) | `overview(range)`, `leaderboard(range)`, `report(range)`, `exportMd/Csv` | – | `RunFactsSource`, `MemberDirectory` |
+| **coaching** | Hồ sơ thành viên từ lịch sử review, kế hoạch cải thiện | `MemberPlan` | `profile(memberId)`, `createPlan`, `removePlan` | – | `MemberSource`, `HistorySource`, `PlanWriter` |
 | **settings** | Lưu cấu hình runtime chỉnh từ UI | `Setting*` | `get`, `set`, `snapshot` | `settings.changed` | – |
 | **secrets** | Lưu secret nhập từ UI (token GitLab, secret webhook) mã hoá AES-256-GCM; khoá ngoài DB | `Secret` | `load`, `peek`, `hint`, `set`, `delete` | – | – |
 

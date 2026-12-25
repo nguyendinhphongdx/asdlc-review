@@ -53,11 +53,11 @@ export function OverviewPage() {
 
   const since = Date.now() - days * 86_400_000;
   const failedRecent = (failed.data?.items ?? []).filter((r) => new Date(r.createdAt).getTime() >= since).length;
-  const awaiting = inbox.data?.items.filter((i) => i.status === "pending").length ?? 0;
+  const awaiting = inbox.data?.items.filter((i) => i.bucket === "you").length ?? 0;
   const critical = (o.findingsBySeverity.blocker ?? 0) + (o.findingsBySeverity.critical ?? 0);
   const serious = critical + (o.findingsBySeverity.major ?? 0);
   const total = Object.values(o.findingsBySeverity).reduce((a, b) => a + b, 0);
-  const waiting = (inbox.data?.items ?? []).filter((i) => i.status === "pending" || i.status === "queued" || i.status === "running");
+  const waiting = (inbox.data?.items ?? []).filter((i) => i.bucket === "you" || i.bucket === "ai");
   const attentionCount = awaiting + failedRecent + critical + o.secretLeaks;
 
   return (
@@ -77,7 +77,7 @@ export function OverviewPage() {
         <Card className="gap-0 overflow-hidden pb-0">
           <CardHeader className="pb-3"><CardTitle>Cần xử lý</CardTitle></CardHeader>
           <CardContent className="p-0">
-            <Attention to="/reviews" count={awaiting} label="MR đang chờ review" cta="Mở hộp MR" />
+            <Attention to="/reviews" count={awaiting} label="MR cần bạn xử lý" cta="Mở hộp MR" />
             <Attention to="/reviews" count={failedRecent} label={`lượt review thất bại trong ${days} ngày`} cta="Xem lịch sử" tone="danger" />
             <Attention to="/reviews" count={critical} label="finding critical / blocker" cta="Xem review" tone="danger" />
             <Attention to="/reviews" count={o.secretLeaks} label="lần lộ secret" cta="Xem review" tone="danger" />
@@ -106,10 +106,10 @@ export function OverviewPage() {
 
       <section className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] gap-4">
         <Card className="gap-0 overflow-hidden pb-0">
-          <CardHeader className="pb-3"><CardTitle>MR đang chờ review{waiting.length > 0 && <span className="ml-2 font-normal text-muted-foreground">({waiting.length})</span>}</CardTitle><CardDescription>MR đang mở chưa được review ở commit hiện tại, hoặc đang trong hàng đợi</CardDescription></CardHeader>
+          <CardHeader className="pb-3"><CardTitle>Việc đang dở{waiting.length > 0 && <span className="ml-2 font-normal text-muted-foreground">({waiting.length})</span>}</CardTitle><CardDescription>MR đang chờ bạn hoặc AI đang xử lý</CardDescription></CardHeader>
           <CardContent className="p-0">
             {waiting.length === 0 ? (
-              <div className="flex items-center gap-2 px-6 py-8 text-sm text-muted-foreground"><CheckCircle2 className="size-4 text-success" />Không có MR nào đang chờ.</div>
+              <div className="flex items-center gap-2 px-6 py-8 text-sm text-muted-foreground"><CheckCircle2 className="size-4 text-success" />Không còn việc nào đang dở.</div>
             ) : (
               <ul>
                 {waiting.slice(0, 6).map((i) => (
@@ -120,7 +120,7 @@ export function OverviewPage() {
                         <span className="block truncate text-xs text-muted-foreground">{i.repoPath} · {i.authorUsername} · cập nhật {fmtAgo(i.updatedAt)}</span>
                       </span>
                       {i.draft && <Badge variant="secondary">Draft</Badge>}
-                      <Badge variant={i.status === "running" ? "info" : i.status === "queued" ? "warning" : "secondary"}>{i.status === "running" ? "Đang review" : i.status === "queued" ? "Trong hàng đợi" : "Chờ review"}</Badge>
+                      <Badge variant={i.bucket === "ai" ? "info" : i.status === "failed" ? "danger" : "warning"}>{i.reason}</Badge>
                     </Link>
                   </li>
                 ))}

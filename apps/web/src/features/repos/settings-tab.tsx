@@ -42,7 +42,7 @@ export function RepoSettings({ repo }: { repo: RepoDto }) {
         <Row label="Nhánh đích cần review" hint="Chỉ tự review MR nhắm vào các nhánh này, cách nhau bằng dấu phẩy, hỗ trợ *. Để trống = mọi nhánh.">
           <Input aria-label="Nhánh đích" placeholder="develop, release/*" value={branches} onChange={(e) => setBranches(e.target.value)} onBlur={() => { if ((repo.targetBranches ?? "") !== branches.trim()) save.mutate({ targetBranches: branches.trim() || null }); }} />
         </Row>
-        <Row label="Bỏ qua MR draft" hint="Không tự review MR đang ở trạng thái draft.">
+        <Row label="Bỏ qua MR draft/WIP" hint="Không tự review MR đánh dấu Draft hoặc có tiêu đề WIP; hết draft thì review. Bấm Review tay vẫn chạy.">
           <select aria-label="Bỏ qua MR draft" className={SELECT} value={tri(repo.skipDrafts)} onChange={(e) => save.mutate({ skipDrafts: untri(e.target.value) })}>
             <option value="default">Theo cài đặt chung</option><option value="yes">Có, bỏ qua draft</option><option value="no">Không, review cả draft</option>
           </select>

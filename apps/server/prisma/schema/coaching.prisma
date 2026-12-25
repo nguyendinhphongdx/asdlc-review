@@ -1,0 +1,12 @@
+// Chủ sở hữu: modules/coaching. Chỉ lưu ID chuỗi của thành viên (không relation chéo module).
+model MemberPlan {
+  id         String   @id @default(cuid())
+  memberId   String
+  content    String // JSON: { summary, strengths, focus }
+  basedOnMrs Int
+  model      String?
+  costUsd    Float?
+  createdAt  DateTime @default(now())
+
+  @@index([memberId, createdAt])
+}

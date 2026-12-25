@@ -6,6 +6,8 @@ model Member {
   team        String?
   role        String?
   active      Boolean          @default(true)
+  /// null = chưa tra; "" = đã tra, nền tảng không có ảnh.
+  avatarUrl   String?
   createdAt   DateTime         @default(now())
   identities  MemberIdentity[]
 }

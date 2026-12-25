@@ -1,4 +1,7 @@
-/** Hộp MR chờ review: MR đang mở do poller kéo về (chưa review ở commit hiện tại). */
+/** Ai phải làm bước tiếp theo với MR: bạn, AI, tác giả; hoặc đã đủ để merge; hoặc chưa cần đụng tới; `missed` = đã merge mà code chưa được review. */
+export type InboxBucket = "you" | "ai" | "author" | "merge" | "later" | "missed";
+
+/** Một MR đang mở do poller kéo về. */
 export interface InboxItemDto {
   repoId: string;
   repoPath: string;
@@ -11,6 +14,9 @@ export interface InboxItemDto {
   draft: boolean;
   updatedAt: string;
   headSha: string;
+  bucket: InboxBucket;
+  /** Vì sao MR nằm ở nhóm đó, viết cho người đọc. */
+  reason: string;
   /** pending = chưa có lần review nào cho commit này; reviewed = đã review xong commit hiện tại. */
   status: "pending" | "queued" | "running" | "failed" | "reviewed";
   runId?: string;

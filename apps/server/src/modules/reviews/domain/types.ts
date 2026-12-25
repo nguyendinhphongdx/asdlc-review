@@ -127,6 +127,8 @@ export interface RunSummary {
   score: number | null;
   grade: string | null;
   verdict: string | null;
+  /** Link comment tổng hợp đã đăng lên MR; null = kết quả mới chỉ nằm trong app. */
+  commentUrl: string | null;
   filesChanged: number;
   additions: number;
   deletions: number;
@@ -154,7 +156,6 @@ export interface RunDetail extends RunSummary {
   strengths: string[];
   harnessFiles: string[];
   commits: number;
-  commentUrl: string | null;
   commentDraft: string | null;
   areaReport: AreaReportDto | null;
   stageTimings: Record<string, number>;
@@ -195,6 +196,7 @@ export interface MrFact {
   authorUsername: string;
   memberId: string | null;
   state: string;
+  webUrl: string;
   openedAt: Date;
   mergedAt: Date | null;
   firstScore: number | null;
@@ -209,7 +211,7 @@ export interface MrFact {
     deletions: number;
     durationMs: number | null;
     costUsd: number | null;
-    findings: { category: string; ruleId: string | null; severity: string; kind: string; title: string }[];
+    findings: { category: string; ruleId: string | null; severity: string; kind: string; title: string; file: string | null; feedback: string | null }[];
   }[];
 }
 

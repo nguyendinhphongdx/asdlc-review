@@ -129,6 +129,7 @@ export interface MemberDto {
   team: string | null;
   role: string | null;
   active: boolean;
+  avatarUrl: string | null;
   identities: { platform: string; username: string }[];
 }
 

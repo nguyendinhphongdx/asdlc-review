@@ -1,3 +1,4 @@
+import { isDraft } from "../domain/draft.js";
 import { ModuleError } from "../../../kernel/errors.js";
 import { countDiff } from "../domain/diff.js";
 import type { FileDiff, GitAuth, InlineComment, MrInfo, OpenMrRef, PlatformClient } from "../domain/types.js";
@@ -27,6 +28,10 @@ export class GitHubClient implements PlatformClient {
     return (res.status === 204 ? undefined : await res.json()) as T;
   }
 
+  async userAvatar(username: string) {
+    return (await this.api<{ avatar_url?: string | null }>("GET", `/users/${encodeURIComponent(username)}`)).avatar_url ?? null;
+  }
+
   async getMergeRequest(projectPath: string, iid: number): Promise<MrInfo> {
     const pr = await this.api<GhPr>("GET", `/repos/${projectPath}/pulls/${iid}`);
     const repo = pr.base.repo;
@@ -34,7 +39,7 @@ export class GitHubClient implements PlatformClient {
       platform: "github", projectPath: repo.full_name, projectId: String(repo.id), projectWebUrl: repo.html_url, defaultBranch: repo.default_branch,
       cloneUrl: repo.clone_url, iid: pr.number, title: pr.title, description: pr.body ?? "", webUrl: pr.html_url,
       sourceBranch: pr.head.ref, targetBranch: pr.base.ref, authorUsername: pr.user.login, authorName: pr.user.login,
-      state: pr.merged_at ? "merged" : pr.state === "open" ? "opened" : "closed", draft: pr.draft,
+      state: pr.merged_at ? "merged" : pr.state === "open" ? "opened" : "closed", draft: isDraft(pr.draft, pr.title),
       createdAt: new Date(pr.created_at), mergedAt: pr.merged_at ? new Date(pr.merged_at) : null, closedAt: pr.closed_at ? new Date(pr.closed_at) : null,
       headSha: pr.head.sha, baseSha: pr.base.sha, startSha: pr.base.sha, headRef: `refs/pull/${pr.number}/head`, commits: pr.commits,
     };
@@ -53,7 +58,7 @@ export class GitHubClient implements PlatformClient {
 
   async listOpen(projectPath: string, updatedAfter?: Date): Promise<OpenMrRef[]> {
     const prs = await this.api<GhPr[]>("GET", `/repos/${projectPath}/pulls?state=open&sort=updated&direction=desc&per_page=100`);
-    return prs.filter((p) => !updatedAfter || new Date(p.updated_at) > updatedAfter).map((p) => ({ iid: p.number, headSha: p.head.sha, updatedAt: new Date(p.updated_at), draft: p.draft }));
+    return prs.filter((p) => !updatedAfter || new Date(p.updated_at) > updatedAfter).map((p) => ({ iid: p.number, headSha: p.head.sha, updatedAt: new Date(p.updated_at), draft: isDraft(p.draft, p.title) }));
   }
 
   async upsertSummaryNote(mr: MrInfo, body: string, marker: string) {

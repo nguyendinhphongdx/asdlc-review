@@ -251,12 +251,12 @@ export class ReviewRepository {
         runs: {
           where: { status: "succeeded", createdAt: { gte: from, lte: to } },
           orderBy: { createdAt: "asc" },
-          include: { findings: { select: { category: true, ruleId: true, severity: true, kind: true, title: true } } },
+          include: { findings: { select: { category: true, ruleId: true, severity: true, kind: true, title: true, file: true, feedback: true } } },
         },
       },
     });
     return mrs.map((m) => ({
-      mrId: m.id, repositoryId: m.repositoryId, iid: m.iid, title: m.title, authorUsername: m.authorUsername, memberId: m.memberId, state: m.state,
+      mrId: m.id, repositoryId: m.repositoryId, iid: m.iid, title: m.title, authorUsername: m.authorUsername, memberId: m.memberId, state: m.state, webUrl: m.webUrl,
       openedAt: m.openedAt, mergedAt: m.mergedAt, firstScore: m.firstScore,
       runs: m.runs.map((r) => ({ id: r.id, round: r.round, createdAt: r.createdAt, score: r.score, grade: r.grade, filesChanged: r.filesChanged, additions: r.additions, deletions: r.deletions, durationMs: r.durationMs, costUsd: r.costUsd, findings: r.findings })),
     }));

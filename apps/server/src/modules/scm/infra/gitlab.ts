@@ -1,4 +1,5 @@
 import { ModuleError } from "../../../kernel/errors.js";
+import { isDraft } from "../domain/draft.js";
 import { countDiff } from "../domain/diff.js";
 import type { FileDiff, ConnectionProbe, DiscoverMr, DiscoverProject, GitAuth, ProjectProbe, InlineComment, MrInfo, OpenMrRef, PlatformClient } from "../domain/types.js";
 
@@ -58,7 +59,7 @@ export class GitLabClient implements PlatformClient {
       authorUsername: mr.author.username,
       authorName: mr.author.name,
       state: mr.state === "merged" ? "merged" : mr.state === "opened" ? "opened" : "closed",
-      draft: Boolean(mr.draft ?? mr.work_in_progress),
+      draft: isDraft(mr.draft ?? mr.work_in_progress, mr.title),
       createdAt: new Date(mr.created_at),
       mergedAt: mr.merged_at ? new Date(mr.merged_at) : null,
       closedAt: mr.closed_at ? new Date(mr.closed_at) : null,
@@ -68,6 +69,11 @@ export class GitLabClient implements PlatformClient {
       headRef: `refs/merge-requests/${mr.iid}/head`,
       commits: Number(commits.headers.get("x-total")) || commits.data.length,
     };
+  }
+
+  async userAvatar(username: string) {
+    const { data } = await this.api<{ avatar_url?: string | null }[]>("GET", `/users?username=${encodeURIComponent(username)}`);
+    return data[0]?.avatar_url ?? null;
   }
 
   async getDiffs(projectPath: string, iid: number): Promise<FileDiff[]> {
@@ -86,7 +92,7 @@ export class GitLabClient implements PlatformClient {
     const qs = new URLSearchParams({ state: "opened", per_page: "100", order_by: "updated_at" });
     if (updatedAfter) qs.set("updated_after", updatedAfter.toISOString());
     const { data } = await this.api<GlMr[]>("GET", `/projects/${this.pid(projectPath)}/merge_requests?${qs}`);
-    return data.map((m) => ({ iid: m.iid, headSha: m.sha, updatedAt: new Date(m.updated_at), draft: Boolean(m.draft ?? m.work_in_progress) }));
+    return data.map((m) => ({ iid: m.iid, headSha: m.sha, updatedAt: new Date(m.updated_at), draft: isDraft(m.draft ?? m.work_in_progress, m.title) }));
   }
 
   /** Repo mà token là thành viên, mới hoạt động trước; `search` lọc theo tên/đường dẫn. */
@@ -103,7 +109,7 @@ export class GitLabClient implements PlatformClient {
     const { data } = await this.api<GlMr[]>("GET", `/projects/${this.pid(projectPath)}/merge_requests?${qs}`);
     return data.map((m) => ({
       iid: m.iid, title: m.title, authorUsername: m.author.username, webUrl: m.web_url, sourceBranch: m.source_branch, targetBranch: m.target_branch,
-      state: m.state === "merged" ? "merged" : m.state === "closed" ? "closed" : "opened", draft: Boolean(m.draft ?? m.work_in_progress), updatedAt: new Date(m.updated_at), headSha: m.sha,
+      state: m.state === "merged" ? "merged" : m.state === "closed" ? "closed" : "opened", draft: isDraft(m.draft ?? m.work_in_progress, m.title), updatedAt: new Date(m.updated_at), headSha: m.sha,
     }));
   }
 

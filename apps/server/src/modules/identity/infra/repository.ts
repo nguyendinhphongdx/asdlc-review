@@ -1,8 +1,8 @@
 import type { Db } from "../../../kernel/db.js";
 import { normUsername, type IdentityRef, type MemberDto, type MemberInput } from "../domain/types.js";
 
-type Row = { id: string; displayName: string; email: string | null; team: string | null; role: string | null; active: boolean; identities: { platform: string; username: string }[] };
-const toDto = (m: Row): MemberDto => ({ id: m.id, displayName: m.displayName, email: m.email, team: m.team, role: m.role, active: m.active, identities: m.identities.map((i) => ({ platform: i.platform, username: i.username })) });
+type Row = { id: string; displayName: string; email: string | null; team: string | null; role: string | null; active: boolean; avatarUrl: string | null; identities: { platform: string; username: string }[] };
+const toDto = (m: Row): MemberDto => ({ id: m.id, displayName: m.displayName, email: m.email, team: m.team, role: m.role, active: m.active, avatarUrl: m.avatarUrl || null, identities: m.identities.map((i) => ({ platform: i.platform, username: i.username })) });
 
 export class MemberRepository {
   constructor(private db: Db) {}
@@ -35,10 +35,18 @@ export class MemberRepository {
       data: { displayName: patch.displayName, email: patch.email, team: patch.team, role: patch.role, active: patch.active },
     });
     if (patch.identities) {
+      await this.db.member.update({ where: { id }, data: { avatarUrl: null } }); // đổi tài khoản thì tra ảnh lại
       await this.db.memberIdentity.deleteMany({ where: { memberId: id } });
       await this.db.memberIdentity.createMany({ data: patch.identities.map((i) => ({ memberId: id, platform: i.platform, username: normUsername(i.username) })) });
     }
     return (await this.get(id))!;
+  }
+  /** Thành viên chưa từng được tra ảnh đại diện. */
+  async missingAvatar(limit: number): Promise<MemberDto[]> {
+    return (await this.db.member.findMany({ where: { avatarUrl: null }, include: this.include, take: limit })).map(toDto);
+  }
+  async setAvatar(id: string, url: string) {
+    await this.db.member.updateMany({ where: { id }, data: { avatarUrl: url } });
   }
   async remove(id: string) {
     await this.db.member.delete({ where: { id } });

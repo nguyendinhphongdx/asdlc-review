@@ -8,6 +8,7 @@ import { ModuleError } from "../../kernel/errors.js";
 import { installErrorHandler, parseRange } from "../../kernel/http.js";
 import type { Logger } from "../../kernel/logger.js";
 import { registerAnalyticsRoutes } from "../../modules/analytics/index.js";
+import { registerCoachingRoutes } from "../../modules/coaching/index.js";
 import { registerFrameworkRoutes } from "../../modules/framework/index.js";
 import { registerIdentityRoutes } from "../../modules/identity/index.js";
 import { registerReposRoutes } from "../../modules/repos/index.js";
@@ -109,6 +110,7 @@ export async function buildServer(c: Container, opts: ServerOptions): Promise<Fa
   registerFrameworkRoutes(app, m.framework);
   registerReviewsRoutes(app, m.reviews);
   registerAnalyticsRoutes(app, m.analytics);
+  registerCoachingRoutes(app, m.coaching);
 
   // ---------- trigger thủ công / chat ----------
   const ReviewBody = z.object({ url: z.string().url(), force: z.boolean().optional() });

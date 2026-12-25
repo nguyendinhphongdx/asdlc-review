@@ -1,6 +1,8 @@
 import { createAgentModule } from "../modules/agent/index.js";
 import { createAnalysisModule } from "../modules/analysis/index.js";
 import { createAnalyticsModule } from "../modules/analytics/index.js";
+import { createCoachingModule } from "../modules/coaching/index.js";
+import { coachingHistory, coachingMembers, coachingWriter } from "./adapters/coaching.js";
 import { createFrameworkModule } from "../modules/framework/index.js";
 import { createHarnessModule } from "../modules/harness/index.js";
 import { createIdentityModule } from "../modules/identity/index.js";
@@ -68,14 +70,7 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
   const credentials = createCredentials(config, secrets);
 
   const repos = createReposModule({ db, events });
-  const modules: Modules = {
-    secrets,
-    scm: createScmModule({ gitlab: credentials.gitlab, github: credentials.github, botMention: config.BOT_MENTION }),
-    workspace: createWorkspaceModule({ reposDir: () => dirs().reposDir, runsDir: () => dirs().runsDir, keepWorktrees: config.KEEP_WORKTREES }),
-    harness: createHarnessModule(),
-    framework: createFrameworkModule({ frameworksDir: config.frameworksDir, db }),
-    analysis: createAnalysisModule(),
-    reviewer: createReviewerModule({
+  const reviewer = createReviewerModule({
       claude: { bin: config.CLAUDE_BIN, model: config.CLAUDE_MODEL, maxBudgetUsd: config.CLAUDE_MAX_BUDGET_USD, sharedSession: config.REVIEW_SHARED_SESSION, configDir: config.CLAUDE_CONFIG_DIR },
       codex: { bin: config.CODEX_BIN, model: config.CODEX_MODEL },
       gemini: { baseUrl: config.GEMINI_BASE_URL, model: config.GEMINI_MODEL },
@@ -83,7 +78,15 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
       apiKeyFor: (auth) => credentials.aiKey(auth.keyId),
       timeoutMs: config.REVIEW_TIMEOUT_MIN * 60_000,
       logger: log.child("reviewer"),
-    }),
+    });
+  const modules: Modules = {
+    secrets,
+    scm: createScmModule({ gitlab: credentials.gitlab, github: credentials.github, botMention: config.BOT_MENTION }),
+    workspace: createWorkspaceModule({ reposDir: () => dirs().reposDir, runsDir: () => dirs().runsDir, keepWorktrees: config.KEEP_WORKTREES }),
+    harness: createHarnessModule(),
+    framework: createFrameworkModule({ frameworksDir: config.frameworksDir, db }),
+    analysis: createAnalysisModule(),
+    reviewer,
     scoring: createScoringModule(),
     publisher: createPublisherModule(),
     queue: createQueueModule({ redisUrl: config.REDIS_URL, db, concurrency: config.REVIEW_CONCURRENCY, logger: log.child("queue") }),
@@ -93,6 +96,7 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
     settings,
     agent: createAgentModule({ db }),
     analytics: createAnalyticsModule({ facts: runFactsAdapter(reviews), members: memberDirectoryAdapter(identity), params: paramsAdapter(settings), usage: usageAdapter(reviews, repos) }),
+    coaching: createCoachingModule({ db, members: coachingMembers(identity), history: coachingHistory(reviews, repos), writer: coachingWriter(reviewer, settings) }),
     ...overrides, // dùng cho test: thay module thật bằng bản giả
   };
 

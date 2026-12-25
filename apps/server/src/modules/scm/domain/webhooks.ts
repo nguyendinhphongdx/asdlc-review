@@ -1,3 +1,4 @@
+import { isDraft } from "./draft.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { ScmEvent } from "./types.js";
 
@@ -34,6 +35,9 @@ export function isReviewCommand(body: string, mention: string): boolean {
   return Boolean(m) && text.includes(m) && /\breview\b/.test(text.replace(m, ""));
 }
 
+/** Phần "trước khi đổi" trong webhook update của GitLab cho thấy MR từng là draft. */
+const wasDraft = (changes: Record<string, unknown>): boolean => isDraft(obj(changes.draft).previous ?? obj(changes.work_in_progress).previous, obj(changes.title).previous);
+
 export function parseGitLabWebhook(headers: Headers, payload: unknown, mention: string): ScmEvent | null {
   const body = obj(payload);
   const project = obj(body.project).path_with_namespace as string | undefined;
@@ -41,13 +45,14 @@ export function parseGitLabWebhook(headers: Headers, payload: unknown, mention: 
   const kind = body.object_kind;
   if (kind === "merge_request") {
     const a = obj(body.object_attributes);
-    const base = { platform: "gitlab" as const, projectPath: project, iid: Number(a.iid), headSha: obj(a.last_commit).id as string | undefined, draft: Boolean(a.draft ?? a.work_in_progress), actor: obj(body.user).username as string | undefined };
+    const base = { platform: "gitlab" as const, projectPath: project, iid: Number(a.iid), headSha: obj(a.last_commit).id as string | undefined, draft: isDraft(a.draft ?? a.work_in_progress, a.title), actor: obj(body.user).username as string | undefined };
     switch (a.action) {
       case "open":
       case "reopen":
         return { ...base, kind: "mr_opened" };
       case "update":
-        return a.oldrev ? { ...base, kind: "mr_updated" } : null; // chỉ khi có commit mới
+        // Commit mới, hoặc MR vừa hết draft (bật tự động review thì đây là lúc cần review).
+        return a.oldrev || (!base.draft && wasDraft(obj(body.changes))) ? { ...base, kind: "mr_updated" } : null;
       case "merge":
         return { ...base, kind: "mr_merged" };
       case "close":
@@ -71,7 +76,7 @@ export function parseGitHubWebhook(headers: Headers, payload: unknown, mention: 
   if (!repo) return null;
   if (event === "pull_request") {
     const pr = obj(body.pull_request);
-    const base = { platform: "github" as const, projectPath: repo, iid: Number(pr.number), headSha: obj(pr.head).sha as string | undefined, draft: Boolean(pr.draft), actor: obj(body.sender).login as string | undefined };
+    const base = { platform: "github" as const, projectPath: repo, iid: Number(pr.number), headSha: obj(pr.head).sha as string | undefined, draft: isDraft(pr.draft, pr.title), actor: obj(body.sender).login as string | undefined };
     switch (body.action) {
       case "opened":
       case "reopened":

@@ -77,6 +77,8 @@ export interface PlatformClient {
   reply(mr: MrInfo, body: string): Promise<void>;
   mergeMergeRequest(mr: MrInfo): Promise<void>;
   gitAuth(): GitAuth;
+  /** Ảnh đại diện của một tài khoản; null nếu không có. */
+  userAvatar(username: string): Promise<string | null>;
   /** Diff từng file của MR (để UI hiển thị như trang Changes). */
   getDiffs(projectPath: string, iid: number): Promise<FileDiff[]>;
 }

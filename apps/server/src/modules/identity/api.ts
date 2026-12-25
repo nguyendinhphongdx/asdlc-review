@@ -22,6 +22,9 @@ export interface IdentityApi {
   resolve(platform: string, username: string): Promise<string | null>;
   /** Như `resolve`, nhưng tự tạo thành viên mới (đánh dấu theo username) khi chưa có. */
   resolveOrCreate(platform: string, username: string, displayName?: string): Promise<string>;
+  /** Thành viên chưa tra ảnh đại diện; `setAvatar` với "" để ghi nhận là không có ảnh. */
+  missingAvatar(limit: number): Promise<MemberDto[]>;
+  setAvatar(id: string, url: string): Promise<void>;
 }
 
 export function createIdentityModule(deps: IdentityDeps): IdentityApi {
@@ -64,6 +67,8 @@ export function createIdentityModule(deps: IdentityDeps): IdentityApi {
       changed(id);
     },
     resolve: (platform, username) => repo.findByIdentity({ platform, username }),
+    missingAvatar: (limit) => repo.missingAvatar(limit),
+    setAvatar: (id, url) => repo.setAvatar(id, url),
     async resolveOrCreate(platform, username, displayName) {
       const hit = await repo.findByIdentity({ platform, username });
       if (hit) return hit;

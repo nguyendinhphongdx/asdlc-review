@@ -1,6 +1,6 @@
-import type { InboxItemDto, RunListItemDto } from "@mrd/contracts";
+import type { InboxBucket, InboxItemDto, RunListItemDto } from "@mrd/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, CheckCircle2, Clock, Inbox, Loader2, RefreshCw, type LucideIcon } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -27,7 +27,7 @@ function Status({ status, stage, error }: { status: string; stage: string | null
   return <Badge>{status === "queued" ? "Đang chờ" : status}</Badge>;
 }
 
-const TABS = [{ id: "inbox", label: "Cần review" }, { id: "history", label: "Đã review & lịch sử" }] as const;
+const TABS = [{ id: "inbox", label: "Hàng việc" }, { id: "history", label: "Đã review & lịch sử" }] as const;
 
 function useLiveRuns() {
   const qc = useQueryClient();
@@ -41,16 +41,23 @@ function useLiveRuns() {
   }, [qc]);
 }
 
-type ViewId = "all" | "pending" | "running" | "failed" | "reviewed";
-const VIEWS: { id: ViewId; label: string; icon: LucideIcon; tone: string; spin?: boolean; test: (i: InboxItemDto) => boolean }[] = [
-  { id: "all", label: "Tất cả MR đang mở", icon: Inbox, tone: "bg-secondary text-muted-foreground", test: () => true },
-  { id: "pending", label: "Cần review", icon: Clock, tone: "bg-warning-bg text-warning-fg", test: (i) => i.status === "pending" },
-  { id: "running", label: "Đang review", icon: Loader2, spin: true, tone: "bg-info-bg text-info-fg", test: (i) => i.status === "running" || i.status === "queued" },
-  { id: "failed", label: "Lỗi, cần xử lý", icon: AlertCircle, tone: "bg-danger-bg text-danger-fg", test: (i) => i.status === "failed" },
-  { id: "reviewed", label: "Đã review xong", icon: CheckCircle2, tone: "bg-success-bg text-success-fg", test: (i) => i.status === "reviewed" },
+type ViewId = InboxBucket | "all";
+/** `optional`: chỉ hiện khi có MR, để hàng lọc không đầy những mục trống. */
+const VIEWS: { id: ViewId; label: string; badge: "warning" | "info" | "secondary" | "success"; optional?: boolean }[] = [
+  { id: "you", label: "Cần bạn", badge: "warning" },
+  { id: "ai", label: "AI đang làm", badge: "info" },
+  { id: "author", label: "Chờ tác giả", badge: "secondary" },
+  { id: "merge", label: "Sẵn sàng merge", badge: "success", optional: true },
+  { id: "missed", label: "Merge chưa review", badge: "warning", optional: true },
+  { id: "later", label: "Chưa cần", badge: "secondary", optional: true },
+  { id: "all", label: "Tất cả", badge: "secondary" },
 ];
+const EMPTY: Record<ViewId, string> = {
+  you: "Không có MR nào đang chờ bạn.", ai: "AI không có việc đang làm.", author: "Không có MR nào đang chờ tác giả.",
+  merge: "Chưa có MR nào sẵn sàng merge.", later: "Không có MR nào bị bỏ qua.", missed: "Không có MR nào merge mà chưa review trong 14 ngày qua.",
+  all: "Không có MR nào đang mở. Bấm “Làm mới” để poll ngay, hoặc “Tìm MR” để chọn MR từ repo chưa thêm.",
+};
 const ago = (iso: string | null) => (iso ? fmtDate(iso) : "chưa lần nào");
-const INBOX_STATUS = { pending: "Chờ review", queued: "Đang chờ", running: "Đang review", failed: "Lỗi", reviewed: "Đã review" } as const;
 const RUN_STATUS = { succeeded: "Hoàn tất", failed: "Lỗi", running: "Đang review", queued: "Đang chờ", skipped: "Bỏ qua" } as const;
 
 function InboxTab() {
@@ -61,10 +68,11 @@ function InboxTab() {
   const req = useReviewRequest();
   const run = { ...req, mutate: (url: string) => req.mutate({ url }), variables: req.variables && "url" in req.variables ? req.variables.url : undefined };
   const d = q.data;
-  const [view, setView] = useState<ViewId>("all");
+  const [view, setView] = useState<ViewId>("you");
   const all = d?.items ?? [];
-  const counts = Object.fromEntries(VIEWS.map((v) => [v.id, all.filter(v.test).length])) as Record<ViewId, number>;
-  const shown = all.filter(VIEWS.find((v) => v.id === view)!.test);
+  const inView = (v: ViewId) => (i: InboxItemDto) => v === "all" || i.bucket === v;
+  const shown = all.filter(inView(view));
+  const badge = (i: InboxItemDto) => (i.status === "failed" ? "danger" : VIEWS.find((v) => v.id === i.bucket)!.badge);
   const columns: ColumnDef<InboxItemDto>[] = [
     { id: "mr", header: "Merge request", accessorFn: (i) => `!${i.iid} ${i.title}`, meta: { className: "max-w-[360px]" },
       cell: ({ row: { original: i } }) => (<>
@@ -74,23 +82,31 @@ function InboxTab() {
     { id: "repo", header: "Repo", accessorFn: (i) => i.repoPath.split("/").pop() ?? i.repoPath, meta: { className: "max-w-[200px] truncate" }, cell: ({ row: { original: i }, getValue }) => <span title={i.repoPath}>{getValue<string>()}</span> },
     { accessorKey: "authorUsername", header: "Tác giả", cell: ({ getValue }) => <span className="inline-flex items-center gap-2"><Avatar name={getValue<string>()} />{getValue<string>()}</span> },
     { accessorKey: "updatedAt", header: "Cập nhật", meta: { className: "text-xs text-muted-foreground whitespace-nowrap" }, cell: ({ getValue }) => fmtDate(getValue<string>()) },
-    { accessorKey: "status", header: "Trạng thái", meta: { filterLabels: INBOX_STATUS },
+    { id: "status", header: "Đang chờ gì", accessorFn: (i) => i.reason,
       cell: ({ row: { original: i } }) => (<>
-        {i.status === "running" ? <Badge variant="info"><Loader2 className="size-3 animate-spin" aria-hidden="true" />Đang review{i.stage && i.stage !== "start" ? ` · ${stageLabel(i.stage)}` : ""}</Badge> : i.status === "queued" ? <Badge variant="warning"><Clock className="size-3 animate-pulse" aria-hidden="true" />Đang chờ · hàng đợi</Badge> : i.status === "failed" ? <Badge variant="danger" title={i.error ?? ""}><AlertCircle className="size-3" aria-hidden="true" />Lỗi · bấm xem log</Badge> : i.status === "reviewed" ? <Badge variant="success"><CheckCircle2 className="size-3" aria-hidden="true" />Đã review</Badge> : <Badge variant="warning"><Clock className="size-3" aria-hidden="true" />Chờ review</Badge>}
+        <Badge variant={badge(i)} title={i.error ?? ""}>{i.status === "running" && <Loader2 className="size-3 animate-spin" aria-hidden="true" />}{i.reason}{i.status === "running" && i.stage && i.stage !== "start" ? ` · ${stageLabel(i.stage)}` : ""}</Badge>
         {i.draft && <Badge className="ml-1.5">Draft</Badge>}
       </>) },
     { id: "review", header: () => <span className="sr-only">Review</span>, enableSorting: false, enableHiding: false, meta: { className: "w-52 text-right", headerClassName: "w-52" },
       cell: ({ row: { original: i } }) => i.status === "failed" && i.runId ? <span className="inline-flex items-center gap-2"><Link to={`/reviews/${i.runId}`} className={buttonVariants({ size: "sm", variant: "outline" })}>Xem log</Link><Button size="sm" variant="outline" disabled={run.isPending} onClick={() => run.mutate(i.webUrl)}>Review lại</Button></span>
-        : i.runId ? <Link to={`/reviews/${i.runId}`} className={buttonVariants({ size: "sm", variant: i.status === "reviewed" ? "outline" : "default" })}>{i.status === "reviewed" ? "Xem kết quả" : "Xem tiến trình"}</Link>
-        : <Button size="sm" disabled={run.isPending} onClick={() => run.mutate(i.webUrl)}>{run.isPending && run.variables === i.webUrl ? "Đang xếp hàng…" : "Review"}</Button> },
+        : i.runId ? <Link to={`/reviews/${i.runId}`} className={buttonVariants({ size: "sm", variant: i.bucket === "author" || i.bucket === "merge" ? "outline" : "default" })}>{i.status !== "reviewed" ? "Xem tiến trình" : i.bucket === "you" ? "Đọc và đăng" : "Xem kết quả"}</Link>
+        : <Button size="sm" variant={i.bucket === "you" ? "default" : "outline"} disabled={run.isPending} onClick={() => run.mutate(i.webUrl)}>{run.isPending && run.variables === i.webUrl ? "Đang xếp hàng…" : "Review"}</Button> },
   ];
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[13px] text-muted-foreground" aria-live="polite">
-          {d ? <>Lần poll gần nhất: {ago(d.polledAt)} · đã quét {d.repos.polled}/{d.repos.enabled} repo, thấy {d.openMrs} MR đang mở · {d.autoPolling ? "tự động poll và tự xếp hàng review cho repo bật tự động" : "chế độ thủ công/webhook: chỉ cập nhật danh sách, không tự review"}</> : "Đang tải…"}
-        </p>
-        <Button variant="outline" disabled={refresh.isPending} onClick={() => refresh.mutate()}><RefreshCw className={cn(refresh.isPending && "animate-spin")} />{refresh.isPending ? "Đang poll…" : "Làm mới"}</Button>
+        <div role="group" aria-label="Lọc theo việc cần làm" className="flex flex-wrap gap-1 rounded-lg bg-secondary p-1">
+          {VIEWS.filter((v) => !v.optional || view === v.id || all.some(inView(v.id))).map((v) => (
+            <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => setView(v.id)}
+              className={cn("h-8 rounded-md px-3 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring", view === v.id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+              {v.label}<span className="ml-1.5 tabular-nums text-muted-foreground">{all.filter(inView(v.id)).length}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2.5">
+          <p className="text-xs text-muted-foreground" aria-live="polite" title={d ? `Đã quét ${d.repos.polled}/${d.repos.enabled} repo, thấy ${d.openMrs} MR đang mở. ${d.autoPolling ? "Tự động poll và tự xếp hàng review cho repo bật tự động." : "Chế độ thủ công/webhook: chỉ cập nhật danh sách."}` : undefined}>{d ? `Cập nhật ${ago(d.polledAt)}` : "Đang tải…"}</p>
+          <Button size="sm" variant="outline" disabled={refresh.isPending} onClick={() => refresh.mutate()}><RefreshCw className={cn(refresh.isPending && "animate-spin")} />{refresh.isPending ? "Đang poll…" : "Làm mới"}</Button>
+        </div>
       </div>
       {d && !d.connected && (
         <section role="alert" className="rounded-xl border border-danger bg-danger-bg px-5 py-4 text-danger-fg">
@@ -108,20 +124,11 @@ function InboxTab() {
       {run.error && <ErrorBox error={run.error} />}
       {run.notice && !run.error && <p role="status" className="text-[13px] text-muted-foreground">{run.notice}</p>}
       {d?.errors.map((e) => <p key={e.repo} role="alert" className="text-[13px] text-danger-fg">Không lấy được MR của {e.repo}: {e.message}</p>)}
-      <div role="group" aria-label="Lọc theo việc cần làm" className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        {VIEWS.map((v) => (
-          <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => setView(v.id)}
-            className={cn("flex items-center gap-3 rounded-xl border bg-card p-3.5 text-left outline-none transition-colors hover:border-ring focus-visible:ring-2 focus-visible:ring-ring", view === v.id && "border-primary ring-2 ring-primary/20")}>
-            <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", v.tone)}><v.icon className={cn("size-[18px]", v.spin && counts[v.id] > 0 && "animate-spin")} aria-hidden="true" /></span>
-            <span><span className={cn("block text-xl font-bold leading-tight tabular-nums", v.id === "failed" && counts.failed > 0 && "text-danger-fg")}>{counts[v.id]}</span><span className="text-[13px] text-muted-foreground">{v.label}</span></span>
-          </button>
-        ))}
-      </div>
       <DataTable<InboxItemDto>
-        aria-label="MR đang mở" columns={columns} data={shown} loading={q.isLoading} error={q.error}
-        getRowId={(i) => `${i.repoId}-${i.iid}`} unit="MR đang mở" minWidth={860}
+        aria-label="Danh sách MR" columns={columns} data={shown} loading={q.isLoading} error={q.error}
+        getRowId={(i) => `${i.repoId}-${i.iid}`} unit="MR" minWidth={860}
         search={{ placeholder: "Tìm theo tiêu đề, repo, tác giả…" }}
-        filters={[{ columnId: "repo", label: "Repo" }, { columnId: "authorUsername", label: "Tác giả" }, { columnId: "status", label: "Trạng thái" }]}
+        filters={[{ columnId: "repo", label: "Repo" }, { columnId: "authorUsername", label: "Tác giả" }, { columnId: "status", label: "Đang chờ gì" }]}
         initialSort={[{ id: "updatedAt", desc: true }]}
         rowActions={(i) => [
           { label: "Review ngay", onSelect: () => run.mutate(i.webUrl), hidden: () => !!i.runId },
@@ -129,7 +136,7 @@ function InboxTab() {
           { label: "Mở trên GitLab", onSelect: () => window.open(i.webUrl, "_blank", "noopener") },
           { label: "Sao chép link MR", onSelect: () => void navigator.clipboard?.writeText(i.webUrl) },
         ]}
-        empty={"Không có MR nào đang mở. Bấm “Làm mới” để poll ngay, hoặc “Tìm MR” để chọn MR từ repo chưa thêm."}
+        empty={EMPTY[view]}
       />
     </>
   );
@@ -179,7 +186,7 @@ export function ReviewsPage() {
   const go = (id: string) => setSp(id === "inbox" ? {} : { tab: id }, { replace: true });
   return (
     <>
-      <PageHeader title="Review" description="MR đang chờ review do poller kéo về, và lịch sử các lần review. Mỗi commit mới của MR tạo một vòng review.">
+      <PageHeader title="Review">
         <FindMrDialog />
       </PageHeader>
       <div role="tablist" aria-label="Danh sách review" className="-mt-2 flex gap-1 border-b">

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useTheme } from "@/hooks/use-theme";
 import { FrameworkPage } from "../features/framework/index.js";
 import { LeaderboardPage } from "../features/leaderboard/index.js";
-import { MembersPage } from "../features/members/index.js";
+import { MemberProfilePage, MembersPage } from "../features/members/index.js";
 import { OverviewPage } from "../features/overview/index.js";
 import { ReposPage } from "../features/repos/index.js";
 import { ReportsPage } from "../features/reports/index.js";
@@ -94,6 +94,7 @@ export function App() {
         <Route path="/leaderboard" element={<LeaderboardPage />} />
         <Route path="/usage" element={<UsagePage />} />
         <Route path="/members" element={<MembersPage />} />
+        <Route path="/members/:id" element={<MemberProfilePage />} />
         <Route path="/repos" element={<ReposPage />} />
         <Route path="/framework" element={<FrameworkPage />} />
         <Route path="/reports" element={<ReportsPage />} />

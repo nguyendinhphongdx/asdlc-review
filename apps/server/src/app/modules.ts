@@ -1,6 +1,7 @@
 import type { AgentApi } from "../modules/agent/index.js";
 import type { AnalysisApi } from "../modules/analysis/index.js";
 import type { AnalyticsApi } from "../modules/analytics/index.js";
+import type { CoachingApi } from "../modules/coaching/index.js";
 import type { FrameworkApi } from "../modules/framework/index.js";
 import type { HarnessApi } from "../modules/harness/index.js";
 import type { IdentityApi } from "../modules/identity/index.js";
@@ -30,6 +31,7 @@ export interface Modules {
   repos: ReposApi;
   reviews: ReviewsApi;
   analytics: AnalyticsApi;
+  coaching: CoachingApi;
   settings: SettingsApi;
   agent: AgentApi;
   secrets: SecretsApi;

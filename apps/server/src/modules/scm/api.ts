@@ -34,6 +34,7 @@ export interface ScmApi {
   /** Diff từng file của MR (hiển thị như trang Changes của GitLab). */
   getDiffs(platform: Platform, projectPath: string, iid: number): Promise<FileDiff[]>;
   gitAuth(platform: Platform): GitAuth;
+  userAvatar(platform: Platform, username: string): Promise<string | null>;
   verifyWebhook(platform: Platform, headers: Headers, rawBody: string | Buffer): boolean;
   webhookConfigured(platform: Platform): boolean;
   parseWebhook(platform: Platform, headers: Headers, payload: unknown): ScmEvent | null;
@@ -108,6 +109,7 @@ export function createScmModule(deps: ScmDeps): ScmApi {
     mergeMergeRequest: (mr) => client(mr.platform).mergeMergeRequest(mr),
     getDiffs: (platform, projectPath, iid) => client(platform).getDiffs(projectPath, iid),
     gitAuth: (p) => client(p).gitAuth(),
+    userAvatar: (p, username) => client(p).userAvatar(username),
     webhookConfigured: (p) => Boolean(p === "gitlab" ? gl().webhookSecret : gh().webhookSecret),
     verifyWebhook: (p, headers, raw) => (p === "gitlab" ? verifyGitLab(headers, gl().webhookSecret) : verifyGitHub(headers, raw, gh().webhookSecret)),
     testConnection: (p) => glOnly(p).probe(),
