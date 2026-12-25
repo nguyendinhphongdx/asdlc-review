@@ -163,3 +163,12 @@ model RunUsage {
   @@index([runId])
   @@index([createdAt])
 }
+
+/** MR người dùng đánh dấu quan trọng. Khoá theo repo + iid vì đánh dấu được cả MR chưa review lần nào. */
+model MrFlag {
+  repositoryId String
+  iid          Int
+  createdAt    DateTime @default(now())
+
+  @@id([repositoryId, iid])
+}

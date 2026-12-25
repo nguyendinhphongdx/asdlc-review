@@ -13,7 +13,7 @@ export function createReviewActions(m: Modules, log: Logger, control?: RunContro
     const platform = repo.platform as "gitlab" | "github";
     return { mr, repo, platform, scm: await m.scm.getMergeRequest(platform, repo.fullPath, mr.iid) };
   };
-  return {
+  const actions = {
     /** Đăng (hoặc cập nhật nếu đã có) comment tổng hợp với nội dung người dùng đã sửa; ghi lại link vào run. */
     async postComment(runId: string, body: string): Promise<{ url: string | null }> {
       const text = body.trim();
@@ -38,10 +38,33 @@ export function createReviewActions(m: Modules, log: Logger, control?: RunContro
       log.info("dừng review (không có tiến trình đang chạy)", { runId });
       return { status: "cancelled" };
     },
-    /** Thiết lập merge hiện tại của MR, để hộp xác nhận chọn sẵn đúng như trên nền tảng. */
-    async mergeOptions(mrId: string): Promise<{ squash: boolean; commits: number }> {
-      const { scm } = await info(mrId);
-      return { squash: scm.squash ?? false, commits: scm.commits };
+    /** Tình trạng hiện tại của MR trên nền tảng: thiết lập merge, xung đột; kèm đánh dấu quan trọng. */
+    async mergeOptions(mrId: string): Promise<{ squash: boolean; commits: number; conflicts: boolean; flagged: boolean }> {
+      const { mr, scm } = await info(mrId);
+      const flagged = (await m.reviews.listMrFlags()).some((f) => f.repositoryId === mr.repositoryId && f.iid === mr.iid);
+      return { squash: scm.squash ?? false, commits: scm.commits, conflicts: scm.conflicts ?? false, flagged };
+    },
+    async flag(repositoryId: string, iid: number, flagged: boolean): Promise<void> {
+      await m.repos.get(repositoryId);
+      await m.reviews.setMrFlag(repositoryId, iid, flagged);
+    },
+    /** Đóng MR không merge, dừng luôn review đang chờ/chạy để khỏi tốn tiền cho MR đã bỏ. */
+    async close(repositoryId: string, iid: number): Promise<{ state: string }> {
+      const repo = await m.repos.get(repositoryId);
+      const platform = repo.platform as "gitlab" | "github";
+      const scm = await m.scm.getMergeRequest(platform, repo.fullPath, iid);
+      if (scm.state !== "opened") throw new ModuleError("reviews", "conflict", `MR không còn mở (${scm.state})`);
+      await m.scm.closeMergeRequest(scm);
+      const after = await m.scm.getMergeRequest(platform, repo.fullPath, iid);
+      const rec = await m.reviews.findMr(repo.id, iid);
+      if (rec) {
+        await m.reviews.upsertMr(toSnapshot(after, repo.id, rec.memberId));
+        for (const run of (await m.reviews.listRuns({ mrId: rec.id, limit: 5 })).items) {
+          if (run.status === "queued" || run.status === "running") await actions.cancel(run.id).catch((err) => log.warn("đóng MR: không dừng được review", { runId: run.id, err: String(err).slice(0, 200) }));
+        }
+      }
+      log.info("đóng MR", { iid, state: after.state });
+      return { state: after.state };
     },
     /** Merge MR trên nền tảng (chỉ khi còn mở), rồi đồng bộ trạng thái về DB. */
     async merge(mrId: string, opts: { squash?: boolean } = {}): Promise<{ state: string }> {
@@ -54,4 +77,5 @@ export function createReviewActions(m: Modules, log: Logger, control?: RunContro
       return { state: after.state };
     },
   };
+  return actions;
 }

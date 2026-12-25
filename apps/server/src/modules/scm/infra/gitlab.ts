@@ -9,6 +9,7 @@ interface GlMr {
   created_at: string; updated_at: string; merged_at: string | null; closed_at: string | null; sha: string;
   diff_refs: { base_sha: string; head_sha: string; start_sha: string } | null;
   squash?: boolean;
+  has_conflicts?: boolean;
 }
 interface GlProject { id: number; path_with_namespace: string; web_url: string; http_url_to_repo: string; default_branch: string | null }
 
@@ -60,6 +61,7 @@ export class GitLabClient implements PlatformClient {
       authorUsername: mr.author.username,
       authorName: mr.author.name,
       squash: Boolean(mr.squash),
+      conflicts: Boolean(mr.has_conflicts),
       state: mr.state === "merged" ? "merged" : mr.state === "opened" ? "opened" : "closed",
       draft: isDraft(mr.draft ?? mr.work_in_progress, mr.title),
       createdAt: new Date(mr.created_at),
@@ -108,10 +110,12 @@ export class GitLabClient implements PlatformClient {
   async listMrs(projectPath: string, state: "opened" | "merged" | "all", search: string): Promise<DiscoverMr[]> {
     const qs = new URLSearchParams({ state, per_page: state === "opened" && !search.trim() ? "100" : "30", order_by: "updated_at", sort: "desc" });
     if (search.trim()) qs.set("search", search.trim());
+    // GitLab tính xung đột lười: không yêu cầu tính lại thì MR cũ có thể báo "không xung đột" sai.
+    if (state === "opened") qs.set("with_merge_status_recheck", "true");
     const { data } = await this.api<GlMr[]>("GET", `/projects/${this.pid(projectPath)}/merge_requests?${qs}`);
     return data.map((m) => ({
       iid: m.iid, title: m.title, authorUsername: m.author.username, webUrl: m.web_url, sourceBranch: m.source_branch, targetBranch: m.target_branch,
-      state: m.state === "merged" ? "merged" : m.state === "closed" ? "closed" : "opened", draft: isDraft(m.draft ?? m.work_in_progress, m.title), updatedAt: new Date(m.updated_at), headSha: m.sha,
+      state: m.state === "merged" ? "merged" : m.state === "closed" ? "closed" : "opened", draft: isDraft(m.draft ?? m.work_in_progress, m.title), updatedAt: new Date(m.updated_at), headSha: m.sha, conflicts: Boolean(m.has_conflicts),
     }));
   }
 
@@ -144,6 +148,10 @@ export class GitLabClient implements PlatformClient {
   async mergeMergeRequest(mr: MrInfo, opts: MergeOptions = {}) {
     // Không truyền `squash` thì GitLab theo thiết lập của MR/dự án.
     await this.api("PUT", `/projects/${this.pid(mr.projectPath)}/merge_requests/${mr.iid}/merge`, { sha: mr.headSha, ...(opts.squash === undefined ? {} : { squash: opts.squash }) });
+  }
+
+  async closeMergeRequest(mr: MrInfo) {
+    await this.api("PUT", `/projects/${this.pid(mr.projectPath)}/merge_requests/${mr.iid}`, { state_event: "close" });
   }
 
   /** Gọi /user, /personal_access_tokens/self, /projects để biết token dùng được không. Không ném lỗi. */

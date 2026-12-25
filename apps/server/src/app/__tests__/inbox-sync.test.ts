@@ -13,6 +13,7 @@ describe("inbox sync", () => {
       settings: { get: async () => true },
       scm: { isConfigured: () => true, listMrs: async (_: string, __: string, state: string) => (state === "merged" ? [mr(1, "h1"), mr(2, "h2"), mr(3, "h3")] : []) },
       reviews: {
+        listMrFlags: async () => [],
         listMrs: async () => ({ items: [], total: 0 }),
         findMr: async (_: string, iid: number) => (iid === 1 ? null : { id: `m${iid}` }),
         listRuns: async (f: { mrId: string }) => ({ items: [{ headSha: head[f.mrId] }], total: 1 }),
@@ -33,6 +34,7 @@ describe("inbox sync", () => {
       settings: { get: async () => true },
       scm: { isConfigured: () => true, listMrs: async (_: string, __: string, s: string) => (s === "merged" ? [] : [mr(1, "h1")]) },
       reviews: {
+        listMrFlags: async () => [],
         listMrs: async () => ({ items: [], total: 0 }),
         findMr: async () => ({ id: "m1", state }),
         listRuns: async () => ({ items: [], total: 0 }),
@@ -64,5 +66,27 @@ describe("inbox sync", () => {
     const log = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Parameters<typeof createInbox>[2];
     await createInbox(m, (async () => ({ status: "skipped", reason: "" })) as Parameters<typeof createInbox>[1], log).sync({ review: false });
     assert.deepEqual(saved, [{ iid: 1, state: "merged" }]);
+  });
+  it("đánh dấu quan trọng, xung đột và lỗi nặng hiện theo từng MR; MR vừa đóng rời danh sách ngay", async () => {
+    const open = [{ ...mr(1, "h1"), state: "opened", conflicts: true }, { ...mr(2, "h2"), state: "opened" }];
+    const m = {
+      repos: { list: async () => [{ id: "r", platform: "gitlab", fullPath: "g/p", enabled: true, autoReview: false }], markPolled: async () => {} },
+      settings: { get: async () => false },
+      scm: { isConfigured: () => true, listMrs: async (_: string, __: string, s: string) => (s === "merged" ? [] : open) },
+      reviews: {
+        listMrFlags: async () => [{ repositoryId: "r", iid: 2 }],
+        listMrs: async () => ({ items: [], total: 0 }),
+        findMr: async (_: string, iid: number) => ({ id: `m${iid}`, state: "opened" }),
+        listRuns: async () => ({ items: [{ headSha: "h1", findingCounts: { blocker: 1, critical: 1, minor: 4 } }], total: 1 }),
+        latestRunByHead: async (id: string) => (id === "m1" ? { id: "run", status: "succeeded", verdict: "comment", commentUrl: null, humanReviewedAt: null } : null),
+      },
+    } as unknown as Parameters<typeof createInbox>[0];
+    const log = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Parameters<typeof createInbox>[2];
+    const inbox = createInbox(m, (async () => ({ status: "skipped", reason: "" })) as Parameters<typeof createInbox>[1], log);
+    await inbox.sync({ review: false });
+    const flags = async () => (await inbox.list(false)).items.map((i) => [i.iid, i.flagged, i.conflicts, i.severe]).sort();
+    assert.deepEqual(await flags(), [[1, false, true, 2], [2, true, false, 0]]);
+    inbox.forget("r", 1);
+    assert.deepEqual(await flags(), [[2, true, false, 0]]);
   });
 });

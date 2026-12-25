@@ -29,3 +29,6 @@ Run lưu `areaReport` (JSON `AreaReportDto`: khu vực T0, đánh giá thiết k
 
 ## Chi phí theo việc
 Bảng `RunUsage`: mỗi dòng là một lần gọi AI (`kind` = review | synthesis | design_map | design | area | chat, `label` = khu vực/lượt hoặc câu hỏi chat) với 4 loại token, chi phí, thời lượng. Ghi bằng `recordUsage` (nuốt lỗi: thống kê không được làm hỏng review); chat gắn vào run thành công mới nhất của MR. `usageOfRun(runId)` cho tab Nhật ký, `usageTasks(range)` cho trang Usage. Tổng của run (`ReviewRun.costUsd/…Tokens`) vẫn giữ nguyên; review cũ không có dòng nào.
+
+## Đánh dấu MR
+`setMrFlag` / `listMrFlags` lưu MR người dùng đánh dấu quan trọng (bảng `MrFlag`, khoá theo repo + iid nên đánh dấu được cả MR chưa review).

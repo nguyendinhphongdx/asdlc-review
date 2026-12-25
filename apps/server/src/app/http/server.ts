@@ -167,6 +167,9 @@ export async function buildServer(c: Container, opts: ServerOptions): Promise<Fa
   app.put<{ Params: { id: string } }>("/api/reviews/:id/draft", async (req) => { await m.reviews.setCommentDraft(req.params.id, z.object({ body: z.string().max(60_000) }).parse(req.body).body); return { ok: true }; });
   app.put<{ Params: { id: string } }>("/api/reviews/:id/reviewed", async (req) => { await m.reviews.setHumanReviewed(req.params.id, z.object({ reviewed: z.boolean() }).parse(req.body).reviewed); return { ok: true }; });
   app.post<{ Params: { id: string } }>("/api/reviews/:id/cancel", async (req) => w.reviewActions.cancel(req.params.id));
+  const MrKey = z.object({ repoId: z.string().min(1), iid: z.coerce.number().int().positive() });
+  app.put("/api/inbox/:repoId/:iid/flag", async (req) => { const p = MrKey.parse(req.params); await w.reviewActions.flag(p.repoId, p.iid, z.object({ flagged: z.boolean() }).parse(req.body).flagged); return { ok: true }; });
+  app.post("/api/inbox/:repoId/:iid/close", async (req) => { const p = MrKey.parse(req.params); const r = await w.reviewActions.close(p.repoId, p.iid); c.inbox.forget(p.repoId, p.iid); return r; });
   app.get<{ Params: { id: string } }>("/api/mrs/:id/merge-options", async (req) => w.reviewActions.mergeOptions(req.params.id));
   app.post<{ Params: { id: string } }>("/api/mrs/:id/merge", async (req) => w.reviewActions.merge(req.params.id, z.object({ squash: z.boolean().optional() }).parse(req.body ?? {})));
   app.post<{ Params: { id: string } }>("/api/actions/:id/approve", async (req) => w.agentActions.approve(req.params.id));

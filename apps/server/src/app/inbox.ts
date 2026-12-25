@@ -78,7 +78,7 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
 
   const base = (repoId: string, repoPath: string, mr: DiscoverMr) => ({
     repoId, repoPath, iid: mr.iid, title: mr.title, authorUsername: mr.authorUsername, webUrl: mr.webUrl,
-    sourceBranch: mr.sourceBranch, targetBranch: mr.targetBranch, draft: mr.draft, updatedAt: mr.updatedAt.toISOString(), headSha: mr.headSha,
+    sourceBranch: mr.sourceBranch, targetBranch: mr.targetBranch, draft: mr.draft, flagged: false, conflicts: !!mr.conflicts, severe: 0, updatedAt: mr.updatedAt.toISOString(), headSha: mr.headSha,
   });
   const stepsOf = (run: { status: string; commentUrl: string | null; humanReviewedAt: Date | null } | null, merged: boolean) => {
     const done = run?.status === "succeeded" ? run : null;
@@ -94,10 +94,21 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
       : !steps.ai ? (earlier ? "Merge với commit mới chưa review" : "Merge khi chưa review lần nào")
       : steps.human || steps.comment ? "Đã merge" : "Đã merge, bạn chưa xem";
     const status = !live ? "pending" : live.status === "succeeded" ? "reviewed" : live.status === "running" ? "running" : live.status === "queued" ? "queued" : "failed";
-    return { ...base(repoId, repoPath, mr), draft: false, bucket: "merged", reason, status, runId: live?.id ?? earlier?.id, steps };
+    return { ...base(repoId, repoPath, mr), draft: false, conflicts: false, bucket: "merged", reason, status, runId: live?.id ?? earlier?.id, steps };
+  };
+
+  /** Lỗi nặng của lần review đúng commit hiện tại. */
+  const severeOf = async (mrId: string, headSha: string) => {
+    const last = (await m.reviews.listRuns({ mrId, status: "succeeded", limit: 1 })).items[0];
+    return last && last.headSha === headSha ? (last.findingCounts?.blocker ?? 0) + (last.findingCounts?.critical ?? 0) : 0;
   };
 
   return {
+    /** MR vừa đóng trong app: bỏ khỏi danh sách ngay, không đợi lần poll sau. */
+    forget(repoId: string, iid: number): void {
+      const c = cache.get(repoId);
+      if (c) c.mrs = c.mrs.filter((x) => x.iid !== iid);
+    },
     /** Gộp các lần gọi đồng thời (nút Làm mới + tick poller) thành một. */
     sync(opts: { review: boolean }): Promise<{ queued: number }> {
       inflight ??= run(opts.review).finally(() => { inflight = null; });
@@ -127,13 +138,15 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
             : repo.targetBranches && !matchesBranch(repo.targetBranches, mr.targetBranch) ? "Nhánh đích ngoài phạm vi review" : null;
           const live = run && run.status !== "skipped" ? run : null;
           const t = triage({ run: live, reviewedBefore, willAutoReview: autoPolling && repo.autoReview, skipped });
-          items.push({ ...base(repoId, c.repoPath, mr), ...t, runId: live?.id, steps: stepsOf(live, false), ...(live && (live.status === "queued" || live.status === "running") && live.stage ? { stage: live.stage } : {}), ...(live?.status === "failed" ? { error: live.error ?? undefined } : {}) });
+          items.push({ ...base(repoId, c.repoPath, mr), ...t, severe: live?.status === "succeeded" ? await severeOf(rec!.id, mr.headSha) : 0, runId: live?.id, steps: stepsOf(live, false), ...(live && (live.status === "queued" || live.status === "running") && live.stage ? { stage: live.stage } : {}), ...(live?.status === "failed" ? { error: live.error ?? undefined } : {}) });
         }
         for (const mr of c.merged) {
           if (shown.has(mr.iid) || mr.updatedAt.getTime() < since || (repo.targetBranches && !matchesBranch(repo.targetBranches, mr.targetBranch))) continue;
           items.push(await mergedItem(repoId, c.repoPath, mr, (await m.reviews.findMr(repoId, mr.iid))?.id));
         }
       }
+      const flags = new Set((await m.reviews.listMrFlags()).map((f) => `${f.repositoryId}:${f.iid}`));
+      for (const i of items) i.flagged = flags.has(`${i.repoId}:${i.iid}`);
       items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
       const enabled = [...repos.values()].filter((r) => r.enabled).length;
       const openMrs = [...cache.values()].reduce((n, c) => n + c.mrs.length, 0);

@@ -3,7 +3,7 @@ import {
   type ColumnDef, type ColumnFiltersState, type SortingState, type VisibilityState,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, MoreHorizontal, Search, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -31,6 +31,9 @@ export type { ColumnDef } from "@tanstack/react-table";
 
 export interface RowAction<T> {
   label: string;
+  icon?: ReactNode;
+  /** Kẻ vạch ngăn phía trên mục này. */
+  separator?: boolean;
   onSelect: (row: T) => void;
   destructive?: boolean;
   disabled?: boolean | ((row: T) => boolean);
@@ -198,7 +201,11 @@ export function DataTable<T>({
           </TableHeader>
           <TableBody>
             {rows.map((r) => (
-              <TableRow key={r.id} className={cn(onRowClick && "cursor-pointer", rowClassName?.(r.original))} onClick={onRowClick ? () => onRowClick(r.original) : undefined}>
+              <TableRow key={r.id} className={cn(onRowClick && "cursor-pointer", rowClassName?.(r.original))} onClick={onRowClick ? (e) => {
+                // Bỏ qua click vào nút/link trong dòng, và click trong menu (portal vẫn nổi bọt qua React).
+                const t = e.target as HTMLElement;
+                if (e.currentTarget.contains(t) && !t.closest("a,button,input,label")) onRowClick(r.original);
+              } : undefined}>
                 {r.getVisibleCells().map((c) => <TableCell key={c.id} className={c.column.columnDef.meta?.className}>{flexRender(c.column.columnDef.cell, c.getContext())}</TableCell>)}
               </TableRow>
             ))}
@@ -239,8 +246,11 @@ function RowMenu<T>({ row, actions }: { row: T; actions: RowAction<T>[] | ((row:
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Thao tác"><MoreHorizontal /></Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {list.map((a) => (
-          <DropdownMenuItem key={a.label} variant={a.destructive ? "destructive" : "default"} disabled={typeof a.disabled === "function" ? a.disabled(row) : a.disabled} onSelect={() => a.onSelect(row)}>{a.label}</DropdownMenuItem>
+        {list.map((a, i) => (
+          <Fragment key={a.label}>
+            {a.separator && i > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuItem variant={a.destructive ? "destructive" : "default"} disabled={typeof a.disabled === "function" ? a.disabled(row) : a.disabled} onSelect={() => a.onSelect(row)}>{a.icon}{a.label}</DropdownMenuItem>
+          </Fragment>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>

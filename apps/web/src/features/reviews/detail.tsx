@@ -1,7 +1,7 @@
 import type { ChatSelectionDto, RunActivityEntry, RunDetailDto } from "@mrd/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type CSSProperties } from "react";
-import { Bot, Check, GitMerge, ChevronDown, CircleAlert, ExternalLink, RotateCw, ThumbsDown, ThumbsUp, TriangleAlert } from "lucide-react";
+import { Bot, Check, Copy, GitMerge, ChevronDown, CircleAlert, ExternalLink, MoreHorizontal, RotateCw, ThumbsDown, ThumbsUp, TriangleAlert, XCircle } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge, GradeBadge, SeverityBadge } from "@/components/ui/badge";
@@ -19,6 +19,8 @@ import { HarnessLoad, RuleChecklist } from "./coverage.js";
 import { HarnessPanel } from "../../kernel/harness.js";
 import { addNote, deleteNote, getMergeOptions, getRun, mergeMr, listFrameworks, listNotes, openRunStream, setFeedback, setReviewed } from "./api.js";
 import { useReviewRequest } from "./use-review-request.js";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { CloseMrDialog, ConflictBadge, FlagButton, useFlagMr } from "./mr-actions.js";
 import { LogTab } from "./log-tab.js";
 import { ResizeHandle, usePersistedNumber } from "../../kernel/resize.js";
 import { Tip } from "../../kernel/tip.js";
@@ -81,7 +83,9 @@ export function ReviewDetailPage() {
   const [askResult, setAskResult] = useState<{ id: number; failed: boolean; reply: string } | null>(null);
   // null = người dùng chưa đụng tới ô chọn: theo thiết lập của MR.
   const [squash, setSquash] = useState<boolean | null>(null);
-  const mergeOpts = useQuery({ queryKey: ["merge-options", q.data?.mr.id], queryFn: () => getMergeOptions(q.data!.mr.id), enabled: confirmMerge && !!q.data, staleTime: 0 });
+  const mergeOpts = useQuery({ queryKey: ["merge-options", q.data?.mr.id], queryFn: () => getMergeOptions(q.data!.mr.id), enabled: !!q.data, staleTime: 30_000 });
+  const flag = useFlagMr();
+  const [closing, setClosing] = useState(false);
   const merge = useMutation({ mutationFn: (mrId: string) => mergeMr(mrId, squash ?? mergeOpts.data?.squash), onSuccess: () => { setConfirmMerge(false); void qc.invalidateQueries({ queryKey: ["run", id] }); void qc.invalidateQueries({ queryKey: ["runs"] }); void qc.invalidateQueries({ queryKey: ["inbox"] }); } });
   const fws = useQuery({ queryKey: ["frameworks"], queryFn: listFrameworks, staleTime: 60_000 });
   const fb = useMutation({ mutationFn: (a: { id: string; v: keyof typeof FB | null }) => setFeedback(a.id, a.v), onSuccess: () => qc.invalidateQueries({ queryKey: ["run", id] }) });
@@ -106,11 +110,18 @@ export function ReviewDetailPage() {
     { id: "context", label: "Ngữ cảnh AI" },
   ];
   const fwName = fws.data?.find((f) => f.id === r.frameworkId)?.name;
+  const conflicts = r.mr.state === "opened" && !!mergeOpts.data?.conflicts;
+  const flagged = !!mergeOpts.data?.flagged;
+  const mrKey = { repoId: r.mr.repositoryId, iid: r.mr.iid };
   return (
     <div className="flex min-h-full flex-1 flex-col lg:h-full lg:min-h-0">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3 md:px-6">
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-semibold leading-7 tracking-tight">!{r.mr.iid} {r.mr.title}</h1>
+          <div className="flex items-center gap-2">
+            <FlagButton flagged={flagged} pending={flag.isPending} onToggle={() => flag.mutate({ ...mrKey, flagged: !flagged })} />
+            <h1 className="truncate text-lg font-semibold leading-7 tracking-tight">!{r.mr.iid} {r.mr.title}</h1>
+            {conflicts && <ConflictBadge />}
+          </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
             <span className="inline-flex items-center gap-2"><Avatar name={r.mr.authorUsername} className="size-[20px] text-[10px]" /><span className="font-medium text-foreground">{r.mr.authorUsername}</span></span>
             <span className="font-mono text-xs">{r.mr.sourceBranch} → {r.mr.targetBranch}</span>
@@ -119,12 +130,12 @@ export function ReviewDetailPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button disabled={re.isPending || active} onClick={() => re.mutate({ mrId: r.mr.id })} title={active ? "Đang có một lần review chạy cho MR này" : undefined}><RotateCw />{re.isPending ? "Đang xếp hàng…" : "Review lại"}</Button>
           {r.status === "succeeded" && (r.humanReviewedAt
             ? <Button variant="ghost" disabled={seen.isPending} onClick={() => seen.mutate(false)} title={`Bạn xác nhận lúc ${fmtDate(r.humanReviewedAt)}. Bấm để bỏ xác nhận.`}><Check className="text-success-fg" />Đã xem</Button>
             : <Button variant="outline" disabled={seen.isPending} onClick={() => seen.mutate(true)}>Xác nhận đã xem</Button>)}
-          {r.mr.state === "opened" && <Button variant="outline" onClick={() => { merge.reset(); setSquash(null); setConfirmMerge(true); }} title="Merge MR này trên GitLab"><GitMerge />Merge</Button>}
+          {r.mr.state === "opened" && <Button variant="outline" onClick={() => { merge.reset(); setSquash(null); setConfirmMerge(true); }} disabled={conflicts} title={conflicts ? "Đang xung đột với nhánh đích, chưa merge được" : "Merge MR này trên GitLab"}><GitMerge />Merge</Button>}
           {r.mr.state === "merged" && <Badge variant="success">Đã merge</Badge>}
+          {r.mr.state === "closed" && <Badge>Đã đóng</Badge>}
           <Dialog open={confirmMerge} onOpenChange={(o) => { if (!merge.isPending) setConfirmMerge(o); }}>
             <DialogContent>
               <DialogHeader>
@@ -142,7 +153,16 @@ export function ReviewDetailPage() {
               </DialogFooter>
             </DialogContent>
           </Dialog>
-          <a className={buttonVariants({ variant: "ghost", size: "icon" })} href={r.mr.webUrl} target="_blank" rel="noreferrer" aria-label="Mở MR trên GitLab (tab mới)" title="Mở trên GitLab"><ExternalLink /></a>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="Thao tác khác"><MoreHorizontal /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem disabled={re.isPending || active} onSelect={() => re.mutate({ mrId: r.mr.id })}><RotateCw />{active ? "Đang review" : "Review lại"}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => window.open(r.mr.webUrl, "_blank", "noopener")}><ExternalLink />Mở trên GitLab</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void navigator.clipboard?.writeText(r.mr.webUrl)}><Copy />Sao chép link MR</DropdownMenuItem>
+              {r.mr.state === "opened" && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onSelect={() => setClosing(true)}><XCircle />Đóng MR</DropdownMenuItem></>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <CloseMrDialog target={closing ? { ...mrKey, title: r.mr.title } : null} onClose={() => setClosing(false)} />
         </div>
       </div>
 
@@ -164,6 +184,8 @@ export function ReviewDetailPage() {
           <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 [&>*]:shrink-0">
             {r.error && !(r.status === "failed" && STAGES.some((x) => x.id === r.stage)) && <ErrorBox error={r.error} />}
             {re.error && <ErrorBox error={re.error} />}
+            {flag.error && <ErrorBox error={flag.error} />}
+            {conflicts && <p role="alert" className="rounded-lg border border-danger bg-danger-bg px-4 py-3 text-[13px] text-danger-fg">MR đang xung đột với nhánh <span className="font-mono">{r.mr.targetBranch}</span>. Tác giả cần cập nhật nhánh rồi push lại mới merge được.</p>}
             {re.notice && !re.error && !re.isPending && <p role="status" className="text-[13px] text-muted-foreground">{re.notice}</p>}
             {tab === "overview" && <OverviewTab r={r} frameworkName={fwName} askResult={askResult} onAsk={askChat} onOpenFile={openFile} onSelectNode={setViewNode} />}
             {tab === "progress" && <ProgressTab r={r} entries={entries} onOpenLog={openLog} />}

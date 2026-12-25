@@ -169,6 +169,15 @@ export class ReviewRepository {
     await this.db.reviewRun.updateMany({ where: { id: runId, status: "succeeded" }, data: { humanReviewedAt: at } });
   }
 
+  async setMrFlag(repositoryId: string, iid: number, flagged: boolean): Promise<void> {
+    if (!flagged) await this.db.mrFlag.deleteMany({ where: { repositoryId, iid } });
+    else await this.db.mrFlag.upsert({ where: { repositoryId_iid: { repositoryId, iid } }, create: { repositoryId, iid }, update: {} });
+  }
+
+  async listMrFlags(): Promise<{ repositoryId: string; iid: number }[]> {
+    return this.db.mrFlag.findMany({ select: { repositoryId: true, iid: true } });
+  }
+
   async setCommentUrl(runId: string, url: string | null): Promise<void> {
     await this.db.reviewRun.update({ where: { id: runId }, data: { commentUrl: url } });
   }

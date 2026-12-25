@@ -28,6 +28,8 @@ export interface MrInfo {
   commits: number;
   /** MR đang đặt sẵn là gộp commit khi merge (GitLab; GitHub không có). */
   squash?: boolean;
+  /** Nhánh nguồn đang xung đột với nhánh đích. */
+  conflicts?: boolean;
 }
 
 export interface MergeOptions { squash?: boolean }
@@ -80,6 +82,8 @@ export interface PlatformClient {
   postInline(mr: MrInfo, c: InlineComment): Promise<boolean>;
   reply(mr: MrInfo, body: string): Promise<void>;
   mergeMergeRequest(mr: MrInfo, opts?: MergeOptions): Promise<void>;
+  /** Đóng MR không merge (mở lại được trên nền tảng). */
+  closeMergeRequest(mr: MrInfo): Promise<void>;
   gitAuth(): GitAuth;
   /** Ảnh đại diện của một tài khoản; null nếu không có. */
   userAvatar(username: string): Promise<string | null>;
@@ -106,4 +110,4 @@ export interface ProjectProbe {
 }
 
 export interface DiscoverProject { path: string; name: string; webUrl: string; lastActivityAt: Date | null }
-export interface DiscoverMr { iid: number; title: string; authorUsername: string; webUrl: string; sourceBranch: string; targetBranch: string; state: "opened" | "merged" | "closed"; draft: boolean; updatedAt: Date; headSha: string }
+export interface DiscoverMr { iid: number; title: string; authorUsername: string; webUrl: string; sourceBranch: string; targetBranch: string; state: "opened" | "merged" | "closed"; draft: boolean; updatedAt: Date; headSha: string; conflicts?: boolean }

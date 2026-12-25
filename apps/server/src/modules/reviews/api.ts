@@ -51,6 +51,9 @@ export interface ReviewsApi {
   setCommentUrl(runId: string, url: string | null): Promise<void>;
   /** Người review xác nhận (hoặc bỏ xác nhận) đã xem kết quả của một lần review thành công. */
   setHumanReviewed(runId: string, reviewed: boolean): Promise<void>;
+  /** Đánh dấu / bỏ đánh dấu MR quan trọng. */
+  setMrFlag(repositoryId: string, iid: number, flagged: boolean): Promise<void>;
+  listMrFlags(): Promise<{ repositoryId: string; iid: number }[]>;
   /** Ghi đè bản nháp comment tổng hợp (người dùng gõ tay hoặc agent chat soạn lại). */
   setCommentDraft(runId: string, text: string): Promise<void>;
   listRuns(filter: RunFilter): Promise<{ items: RunListItem[]; total: number }>;
@@ -138,6 +141,8 @@ export function createReviewsModule(deps: ReviewsDeps): ReviewsApi {
     setCommentUrl: (id, url) => repo.setCommentUrl(id, url),
     setHumanReviewed: (id, reviewed) => repo.setHumanReviewed(id, reviewed ? (deps.clock ?? systemClock).now() : null),
     setCommentDraft: (id, text) => repo.setCommentDraft(id, text),
+    setMrFlag: (repositoryId, iid, flagged) => repo.setMrFlag(repositoryId, iid, flagged),
+    listMrFlags: () => repo.listMrFlags(),
     listRuns: (f) => repo.listRuns(f),
     setFindingFeedback: (id, fb) => repo.setFeedback(id, fb),
     usageRows: (r) => repo.usageRows(r.from, r.to),

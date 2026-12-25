@@ -31,6 +31,8 @@ export interface ScmApi {
   reply(mr: MrInfo, body: string): Promise<void>;
   /** Merge MR (hành động không hoàn tác; caller phải có xác nhận của người dùng). Lỗi nền tảng (xung đột, pipeline, quyền) được ném ra nguyên văn. */
   mergeMergeRequest(mr: MrInfo, opts?: MergeOptions): Promise<void>;
+  /** Đóng MR không merge; caller phải có xác nhận của người dùng. */
+  closeMergeRequest(mr: MrInfo): Promise<void>;
   /** Diff từng file của MR (hiển thị như trang Changes của GitLab). */
   getDiffs(platform: Platform, projectPath: string, iid: number): Promise<FileDiff[]>;
   gitAuth(platform: Platform): GitAuth;
@@ -107,6 +109,7 @@ export function createScmModule(deps: ScmDeps): ScmApi {
     postInline: (mr, c) => client(mr.platform).postInline(mr, c),
     reply: (mr, body) => client(mr.platform).reply(mr, body),
     mergeMergeRequest: (mr, opts) => client(mr.platform).mergeMergeRequest(mr, opts),
+    closeMergeRequest: (mr) => client(mr.platform).closeMergeRequest(mr),
     getDiffs: (platform, projectPath, iid) => client(platform).getDiffs(projectPath, iid),
     gitAuth: (p) => client(p).gitAuth(),
     userAvatar: (p, username) => client(p).userAvatar(username),

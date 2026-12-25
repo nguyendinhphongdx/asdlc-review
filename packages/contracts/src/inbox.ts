@@ -18,6 +18,12 @@ export interface InboxItemDto {
   sourceBranch: string;
   targetBranch: string;
   draft: boolean;
+  /** Người dùng đánh dấu quan trọng. */
+  flagged: boolean;
+  /** Đang xung đột với nhánh đích (theo lần poll gần nhất). */
+  conflicts: boolean;
+  /** Số góp ý blocker/critical của lần review ở commit hiện tại. */
+  severe: number;
   updatedAt: string;
   headSha: string;
   bucket: InboxBucket;

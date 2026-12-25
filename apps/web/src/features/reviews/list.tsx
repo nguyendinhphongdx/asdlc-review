@@ -1,6 +1,6 @@
 import type { InboxBucket, InboxItemDto, RunListItemDto } from "@mrd/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, RefreshCw } from "lucide-react";
+import { Check, Copy, Eye, ExternalLink, FileSearch, Loader2, RefreshCw, RotateCw, Star, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,8 @@ import { MrStepsBar } from "./mr-steps.js";
 import { explain, GUIDE, StatusGuide } from "./status-guide.js";
 import { Tip } from "@/kernel/tip";
 import { useReviewRequest } from "./use-review-request.js";
+import { MrDrawer } from "./drawer.js";
+import { CloseMrDialog, ConflictBadge, FlagButton, useFlagMr } from "./mr-actions.js";
 import { FindMrDialog } from "./find-dialog.js";
 import { stageLabel } from "../../kernel/stages.js";
 
@@ -44,10 +46,11 @@ function useLiveRuns() {
   }, [qc]);
 }
 
-type ViewId = InboxBucket | "all";
+type ViewId = InboxBucket | "watch" | "all";
 /** `optional`: chỉ hiện khi có MR, để hàng lọc không đầy những mục trống. */
 const VIEWS: { id: ViewId; label: string; badge: "warning" | "info" | "secondary" | "success"; optional?: boolean }[] = [
   { id: "you", label: "Chờ bạn", badge: "warning" },
+  { id: "watch", label: "Đáng chú ý", badge: "warning", optional: true },
   { id: "ai", label: "AI đang làm", badge: "info" },
   { id: "seen", label: "Đã xem", badge: "secondary" },
   { id: "commented", label: "Đã comment", badge: "success" },
@@ -56,16 +59,23 @@ const VIEWS: { id: ViewId; label: string; badge: "warning" | "info" | "secondary
   { id: "all", label: "Tất cả", badge: "secondary" },
 ];
 const EMPTY: Record<ViewId, string> = {
+  watch: "Không có MR nào được đánh dấu, xung đột hay có lỗi nặng.",
   you: "Không có MR nào đang chờ bạn.", ai: "AI không có việc đang làm.", seen: "Không có MR nào đã xem mà chưa comment.",
   commented: "Không có MR nào đã comment đang mở.", merged: "Không có MR nào merge trong 14 ngày qua.", later: "Không có MR nào bị bỏ qua.",
   all: "Không có MR nào. Bấm “Làm mới” để poll ngay, hoặc “Tìm MR” để chọn MR từ repo chưa thêm.",
 };
+/** Đáng chú ý: bạn đánh dấu, hoặc MR đang mở bị xung đột / còn lỗi blocker, critical. */
+const noteworthy = (i: InboxItemDto) => i.flagged || (i.bucket !== "merged" && (i.conflicts || i.severe > 0));
+const itemKey = (i: InboxItemDto) => `${i.repoId}-${i.iid}`;
 const ago = (iso: string | null) => (iso ? fmtDate(iso) : "chưa lần nào");
 const RUN_STATUS = { succeeded: "Hoàn tất", failed: "Lỗi", running: "Đang review", queued: "Đang chờ", skipped: "Bỏ qua" } as const;
 
 function InboxTab() {
   const qc = useQueryClient();
   const nav = useNavigate();
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [closing, setClosing] = useState<InboxItemDto | null>(null);
+  const flag = useFlagMr();
   const q = useQuery({ queryKey: ["inbox"], queryFn: getInbox, refetchInterval: 30000 });
   const refresh = useMutation({ mutationFn: refreshInbox, onSuccess: (d) => qc.setQueryData(["inbox"], d) });
   const req = useReviewRequest();
@@ -74,39 +84,43 @@ function InboxTab() {
   const d = q.data;
   const [view, setView] = useState<ViewId>("you");
   const all = d?.items ?? [];
-  const inView = (v: ViewId) => (i: InboxItemDto) => v === "all" || i.bucket === v;
+  const inView = (v: ViewId) => (i: InboxItemDto) => v === "all" || (v === "watch" ? noteworthy(i) : i.bucket === v);
+  const toggleFlag = (i: InboxItemDto) => flag.mutate({ repoId: i.repoId, iid: i.iid, flagged: !i.flagged });
+  // Lấy lại từ dữ liệu mới nhất để ngăn xem nhanh tự cập nhật theo danh sách.
+  const opened = all.find((i) => itemKey(i) === openKey) ?? null;
   const shown = all.filter(inView(view));
   const badge = (i: InboxItemDto) => (i.status === "failed" || (i.bucket === "merged" && !i.steps.ai) ? "danger" : VIEWS.find((v) => v.id === i.bucket)!.badge);
   /** Đang chờ xác nhận: AI xong ở commit này, bạn chưa bấm đã xem. */
   const canConfirm = (i: InboxItemDto) => !!i.runId && i.steps.ai && !i.steps.human;
   const columns: ColumnDef<InboxItemDto>[] = [
     { id: "mr", header: "Merge request", accessorFn: (i) => `!${i.iid} ${i.title}`, meta: { className: "max-w-[360px]" },
-      cell: ({ row: { original: i } }) => (<>
-        {i.runId ? <Link to={`/reviews/${i.runId}`} className="block truncate font-medium hover:underline">!{i.iid} {i.title}</Link> : <span className="block truncate font-medium">!{i.iid} {i.title}</span>}
-        <span className="block truncate font-mono text-xs text-muted-foreground">{i.sourceBranch} → {i.targetBranch}</span>
-      </>) },
+      cell: ({ row: { original: i } }) => (<div className="flex items-start gap-1">
+        <FlagButton flagged={i.flagged} pending={flag.isPending} onToggle={() => toggleFlag(i)} />
+        <div className="min-w-0">
+          <button type="button" onClick={() => setOpenKey(itemKey(i))} className="block w-full truncate text-left font-medium outline-none hover:underline focus-visible:underline">!{i.iid} {i.title}</button>
+          <span className="block truncate font-mono text-xs text-muted-foreground">{i.sourceBranch} → {i.targetBranch}</span>
+        </div>
+      </div>) },
     { id: "repo", header: "Repo", accessorFn: (i) => i.repoPath.split("/").pop() ?? i.repoPath, meta: { className: "max-w-[200px] truncate" }, cell: ({ row: { original: i }, getValue }) => <span title={i.repoPath}>{getValue<string>()}</span> },
     { accessorKey: "authorUsername", header: "Tác giả", cell: ({ getValue }) => <span className="inline-flex items-center gap-2"><Avatar name={getValue<string>()} />{getValue<string>()}</span> },
     { accessorKey: "updatedAt", header: "Cập nhật", meta: { className: "text-xs text-muted-foreground whitespace-nowrap" }, cell: ({ getValue }) => fmtDate(getValue<string>()) },
     { id: "status", header: "Trạng thái", accessorFn: (i) => i.reason,
       cell: ({ row: { original: i } }) => (<div className="flex flex-col items-start gap-1.5">
-        <span><Tip text={i.error ?? (explain(i.reason) ? `${explain(i.reason)!.meaning} Tiếp theo: ${explain(i.reason)!.next}.` : i.reason)}><span tabIndex={0} className="inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"><Badge variant={badge(i)}>{i.status === "running" && <Loader2 className="size-3 animate-spin" aria-hidden="true" />}{i.reason}{i.status === "running" && i.stage && i.stage !== "start" ? ` · ${stageLabel(i.stage)}` : ""}</Badge></span></Tip>{i.draft && <Badge className="ml-1.5">Draft</Badge>}</span>
+        <span><Tip text={i.error ?? (explain(i.reason) ? `${explain(i.reason)!.meaning} Tiếp theo: ${explain(i.reason)!.next}.` : i.reason)}><span tabIndex={0} className="inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"><Badge variant={badge(i)}>{i.status === "running" && <Loader2 className="size-3 animate-spin" aria-hidden="true" />}{i.reason}{i.status === "running" && i.stage && i.stage !== "start" ? ` · ${stageLabel(i.stage)}` : ""}</Badge></span></Tip>{i.draft && <Badge className="ml-1.5">Draft</Badge>}{i.conflicts && <span className="ml-1.5"><ConflictBadge /></span>}{i.severe > 0 && i.bucket !== "merged" && <Badge variant="danger" className="ml-1.5">{i.severe} lỗi nặng</Badge>}</span>
         <MrStepsBar steps={i.steps} />
       </div>) },
-    { id: "review", header: () => <span className="sr-only">Thao tác nhanh</span>, enableSorting: false, enableHiding: false, meta: { className: "w-56 text-right", headerClassName: "w-56" },
-      cell: ({ row: { original: i } }) => i.status === "failed" && i.runId ? <span className="inline-flex items-center gap-2"><Link to={`/reviews/${i.runId}`} className={buttonVariants({ size: "sm", variant: "outline" })}>Xem log</Link><Button size="sm" variant="outline" disabled={run.isPending} onClick={() => run.mutate(i.webUrl)}>Review lại</Button></span>
-        : i.runId && (i.status === "reviewed" || i.status === "queued" || i.status === "running") ? <span className="inline-flex items-center gap-2">
-            <Link to={`/reviews/${i.runId}`} className={buttonVariants({ size: "sm", variant: i.bucket === "you" ? "default" : "outline" })}>{i.status === "reviewed" ? "Xem kết quả" : "Xem tiến trình"}</Link>
-            {canConfirm(i) && i.bucket !== "merged" && <Button size="sm" variant="outline" disabled={confirmSeen.isPending} onClick={() => confirmSeen.mutate({ runId: i.runId!, reviewed: true })} title="Xác nhận bạn đã xem kết quả review">Đã xem</Button>}
-          </span>
-        : <Button size="sm" variant={i.bucket === "you" ? "default" : "outline"} disabled={run.isPending} onClick={() => run.mutate(i.webUrl)}>{run.isPending && run.variables === i.webUrl ? "Đang xếp hàng…" : "Review"}</Button> },
+    { id: "review", header: () => <span className="sr-only">Thao tác nhanh</span>, enableSorting: false, enableHiding: false, meta: { className: "w-32 text-right", headerClassName: "w-32" },
+      // Mỗi dòng một nút chính; việc còn lại nằm trong menu ⋯.
+      cell: ({ row: { original: i } }) => i.status === "failed" && i.runId ? <Button size="sm" variant="outline" disabled={run.isPending} onClick={() => run.mutate(i.webUrl)}>Review lại</Button>
+        : i.runId && (i.status === "reviewed" || i.status === "queued" || i.status === "running") ? <Link to={`/reviews/${i.runId}`} className={buttonVariants({ size: "sm", variant: i.bucket === "you" ? "default" : "outline" })}>{i.status === "reviewed" ? "Xem kết quả" : "Tiến trình"}</Link>
+        : <Button size="sm" variant={i.bucket === "you" ? "default" : "outline"} disabled={run.isPending} onClick={() => run.mutate(i.webUrl)}>{run.isPending && run.variables === i.webUrl ? "Đang xếp…" : "Review"}</Button> },
   ];
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Lọc theo việc cần làm" className="flex flex-wrap gap-1 rounded-lg bg-secondary p-1">
           {VIEWS.filter((v) => !v.optional || view === v.id || all.some(inView(v.id))).map((v) => (
-            <Tip key={v.id} side="bottom" text={GUIDE.find((g) => g.bucket === v.id)?.hint ?? "Mọi MR đang theo dõi"}><button type="button" aria-pressed={view === v.id} onClick={() => setView(v.id)}
+            <Tip key={v.id} side="bottom" text={GUIDE.find((g) => g.bucket === v.id)?.hint ?? (v.id === "watch" ? "MR bạn đánh dấu, đang xung đột hoặc còn lỗi blocker/critical" : "Mọi MR đang theo dõi")}><button type="button" aria-pressed={view === v.id} onClick={() => setView(v.id)}
               className={cn("h-8 rounded-md px-3 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring", view === v.id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
               {v.label}<span className="ml-1.5 tabular-nums text-muted-foreground">{all.filter(inView(v.id)).length}</span>
             </button></Tip>
@@ -133,6 +147,7 @@ function InboxTab() {
       {refresh.error && <ErrorBox error={refresh.error} />}
       {run.error && <ErrorBox error={run.error} />}
       {confirmSeen.error && <ErrorBox error={confirmSeen.error} />}
+      {flag.error && <ErrorBox error={flag.error} />}
       {run.notice && !run.error && <p role="status" className="text-[13px] text-muted-foreground">{run.notice}</p>}
       {d?.errors.map((e) => <p key={e.repo} role="alert" className="text-[13px] text-danger-fg">Không lấy được MR của {e.repo}: {e.message}</p>)}
       <DataTable<InboxItemDto>
@@ -141,16 +156,23 @@ function InboxTab() {
         search={{ placeholder: "Tìm theo tiêu đề, repo, tác giả…" }}
         filters={[{ columnId: "repo", label: "Repo" }, { columnId: "authorUsername", label: "Tác giả" }, { columnId: "status", label: "Trạng thái" }]}
         initialSort={[{ id: "updatedAt", desc: true }]}
+        onRowClick={(i) => setOpenKey(itemKey(i))}
         rowActions={(i) => [
-          { label: "Review ngay", onSelect: () => run.mutate(i.webUrl), hidden: () => !!i.runId },
-          { label: "Xem kết quả", onSelect: () => nav(`/reviews/${i.runId}`), hidden: () => !i.runId },
-          { label: "Xác nhận đã xem", onSelect: () => confirmSeen.mutate({ runId: i.runId!, reviewed: true }), hidden: () => !canConfirm(i) },
-          { label: "Bỏ xác nhận đã xem", onSelect: () => confirmSeen.mutate({ runId: i.runId!, reviewed: false }), hidden: () => !i.runId || !i.steps.human },
-          { label: "Mở trên GitLab", onSelect: () => window.open(i.webUrl, "_blank", "noopener") },
-          { label: "Sao chép link MR", onSelect: () => void navigator.clipboard?.writeText(i.webUrl) },
+          { label: "Xem nhanh", icon: <Eye />, onSelect: () => setOpenKey(itemKey(i)) },
+          { label: "Mở chi tiết", icon: <FileSearch />, onSelect: () => nav(`/reviews/${i.runId}`), hidden: () => !i.runId },
+          { label: i.runId ? "Review lại" : "Review ngay", icon: <RotateCw />, onSelect: () => run.mutate(i.webUrl), hidden: () => i.bucket === "merged" || i.status === "queued" || i.status === "running" },
+          { label: i.flagged ? "Bỏ đánh dấu" : "Đánh dấu quan trọng", icon: <Star />, separator: true, onSelect: () => toggleFlag(i) },
+          { label: "Xác nhận đã xem", icon: <Check />, onSelect: () => confirmSeen.mutate({ runId: i.runId!, reviewed: true }), hidden: () => !canConfirm(i) },
+          { label: "Bỏ xác nhận đã xem", icon: <Check />, onSelect: () => confirmSeen.mutate({ runId: i.runId!, reviewed: false }), hidden: () => !i.runId || !i.steps.human },
+          { label: "Mở trên GitLab", icon: <ExternalLink />, separator: true, onSelect: () => window.open(i.webUrl, "_blank", "noopener") },
+          { label: "Sao chép link MR", icon: <Copy />, onSelect: () => void navigator.clipboard?.writeText(i.webUrl) },
+          { label: "Đóng MR", icon: <XCircle />, separator: true, destructive: true, onSelect: () => setClosing(i), hidden: () => i.bucket === "merged" },
         ]}
         empty={EMPTY[view]}
       />
+      <MrDrawer item={opened} onClose={() => setOpenKey(null)} onReview={(i) => run.mutate(i.webUrl)} reviewing={run.isPending}
+        onSeen={(i, reviewed) => confirmSeen.mutate({ runId: i.runId!, reviewed })} onFlag={toggleFlag} onCloseMr={setClosing} />
+      <CloseMrDialog target={closing} onClose={() => setClosing(null)} onDone={() => setOpenKey(null)} />
     </>
   );
 }

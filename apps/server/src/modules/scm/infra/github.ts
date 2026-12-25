@@ -3,7 +3,7 @@ import { ModuleError } from "../../../kernel/errors.js";
 import { countDiff } from "../domain/diff.js";
 import type { FileDiff, GitAuth, InlineComment, MrInfo, OpenMrRef, PlatformClient, MergeOptions } from "../domain/types.js";
 
-interface GhPr {
+interface GhPr { mergeable?: boolean | null;
   number: number; title: string; body: string | null; html_url: string; state: string; draft: boolean;
   created_at: string; updated_at: string; merged_at: string | null; closed_at: string | null; commits: number;
   user: { login: string }; head: { ref: string; sha: string };
@@ -41,7 +41,7 @@ export class GitHubClient implements PlatformClient {
       sourceBranch: pr.head.ref, targetBranch: pr.base.ref, authorUsername: pr.user.login, authorName: pr.user.login,
       state: pr.merged_at ? "merged" : pr.state === "open" ? "opened" : "closed", draft: isDraft(pr.draft, pr.title),
       createdAt: new Date(pr.created_at), mergedAt: pr.merged_at ? new Date(pr.merged_at) : null, closedAt: pr.closed_at ? new Date(pr.closed_at) : null,
-      headSha: pr.head.sha, baseSha: pr.base.sha, startSha: pr.base.sha, headRef: `refs/pull/${pr.number}/head`, commits: pr.commits,
+      headSha: pr.head.sha, baseSha: pr.base.sha, startSha: pr.base.sha, headRef: `refs/pull/${pr.number}/head`, commits: pr.commits, conflicts: pr.mergeable === false,
     };
   }
 
@@ -86,6 +86,10 @@ export class GitHubClient implements PlatformClient {
 
   async mergeMergeRequest(mr: MrInfo, opts: MergeOptions = {}) {
     await this.api("PUT", `/repos/${mr.projectPath}/pulls/${mr.iid}/merge`, { sha: mr.headSha, ...(opts.squash ? { merge_method: "squash" } : {}) });
+  }
+
+  async closeMergeRequest(mr: MrInfo) {
+    await this.api("PATCH", `/repos/${mr.projectPath}/pulls/${mr.iid}`, { state: "closed" });
   }
 
   gitAuth(): GitAuth {

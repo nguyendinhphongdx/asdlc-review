@@ -24,3 +24,6 @@ Không cần port.
 - Thêm nền tảng mới = thêm một `PlatformClient` + parser webhook, không đụng module khác.
 - Module chỉ chuẩn hoá sự kiện; quyết định "có review hay không" là chính sách của `app/workflows`.
 - Webhook không cấu hình secret thì luôn bị từ chối (an toàn mặc định).
+
+## Đóng MR và xung đột
+`closeMergeRequest` đóng MR không merge (caller phải xác nhận với người dùng). `MrInfo.conflicts` / `DiscoverMr.conflicts` cho biết nhánh đang xung đột; GitLab tính lười nên danh sách MR mở yêu cầu tính lại (`with_merge_status_recheck`).

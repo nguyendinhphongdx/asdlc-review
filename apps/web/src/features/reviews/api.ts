@@ -36,5 +36,8 @@ export const saveRunDraft = (runId: string, body: string) => request<{ ok: boole
 export const postRunComment = (runId: string, body: string) => request<{ url: string | null }>(`/api/reviews/${runId}/comment`, { method: "POST", json: { body } });
 /** Merge MR trên nền tảng (đã có hộp xác nhận ở UI). */
 export const setReviewed = (runId: string, reviewed: boolean) => request<{ ok: boolean }>(`/api/reviews/${runId}/reviewed`, { method: "PUT", json: { reviewed } });
-export const getMergeOptions = (mrId: string) => request<{ squash: boolean; commits: number }>(`/api/mrs/${mrId}/merge-options`);
+export const getMergeOptions = (mrId: string) => request<{ squash: boolean; commits: number; conflicts: boolean; flagged: boolean }>(`/api/mrs/${mrId}/merge-options`);
 export const mergeMr = (mrId: string, squash?: boolean) => request<{ state: string }>(`/api/mrs/${mrId}/merge`, { method: "POST", json: squash === undefined ? {} : { squash } });
+/** Đánh dấu / đóng MR theo repo + số MR (dùng được cả với MR chưa review lần nào). */
+export const setMrFlag = (repoId: string, iid: number, flagged: boolean) => request<{ ok: boolean }>(`/api/inbox/${repoId}/${iid}/flag`, { method: "PUT", json: { flagged } });
+export const closeMr = (repoId: string, iid: number) => request<{ state: string }>(`/api/inbox/${repoId}/${iid}/close`, { method: "POST", json: {} });
