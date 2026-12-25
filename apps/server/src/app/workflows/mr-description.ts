@@ -1,12 +1,20 @@
 import type { Finding, MrDescriptionDto, MrDescriptionSpec, Severity } from "@mrd/contracts";
 
+const BT = "`";
+
+/** Mẫu mặc định đời đầu chỉ cần thấy tên công cụ là tính đã đính kèm; framework tự tạo đã chép lại chúng nên được đổi sang mẫu đòi link khi kiểm tra. */
+const UPGRADED: Record<string, string> = {
+  [String.raw`(jira|linear|youtrack)[^\s]*|\b[A-Z]{2,}-\d+\b|#\d+`]: String.raw`https?://[^\s)\]>${BT}]*(jira|linear|youtrack)[^\s)\]>${BT}]*|\b[A-Z]{2,}-\d+\b|#\d+`,
+  [String.raw`(confluence|notion\.so|docs\.google)[^\s]*|docs/specs?/\S+`]: String.raw`https?://[^\s)\]>${BT}]*(confluence|atlassian\.net/wiki|notion\.(so|site)|docs\.google)[^\s)\]>${BT}]*|\b(confluence\.[\w.-]+|[\w-]+\.atlassian\.net/wiki|notion\.(so|site)|docs\.google\.com)/[^\s)\]>${BT}]+|docs/specs?/[^\s)\]>${BT}]+`,
+};
+
 /** Kiểm tra mô tả MR theo chuẩn tài liệu của framework (không dùng AI): mỗi loại tài liệu khớp một biểu thức chính quy. */
 export function checkMrDescription(mr: { title: string; description: string }, spec: MrDescriptionSpec | undefined): MrDescriptionDto {
   const body = mr.description ?? "";
   const docs = (spec?.docs ?? []).map((d) => {
     let match: string | null = null;
     try {
-      const m = new RegExp(d.pattern, "i").exec(body);
+      const m = new RegExp(UPGRADED[d.pattern] ?? d.pattern, "i").exec(body);
       match = m ? (m[0].length > 120 ? `${m[0].slice(0, 117)}…` : m[0]) : null;
     } catch {
       // Biểu thức lỗi (người dùng gõ sai) coi như không khớp, không làm hỏng cả review.

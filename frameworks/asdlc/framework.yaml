@@ -99,12 +99,13 @@ overview:
       guide: "Tối đa 3 việc, xếp theo tác động lên điểm. Mỗi việc một dòng, bắt đầu bằng động từ."
 
 # Chuẩn mô tả MR: tài liệu cần đính kèm. pattern là biểu thức chính quy (không phân biệt hoa thường) khớp với mô tả MR.
+# Tài liệu dạng trang web phải khớp một đường link: chỉ nhắc tên ("chưa có trang Confluence") không tính là có.
 # penalty > 0: mỗi tài liệu bắt buộc bị thiếu thành một finding (>=8 major, >=3 minor, còn lại nit). Mặc định không đòi gì.
 mrDescription:
   penalty: 0
   docs:
-    - { kind: Ticket, required: false, pattern: "(jira|linear|youtrack)[^\\s]*|\\b[A-Z]{2,}-\\d+\\b|#\\d+", hint: "Gắn mã ticket hoặc issue vào mô tả" }
-    - { kind: "Spec / PRD", required: false, pattern: "(confluence|notion\\.so|docs\\.google)[^\\s]*|docs/specs?/\\S+", hint: "Link tới yêu cầu gốc" }
+    - { kind: Ticket, required: false, pattern: "https?://[^\\s)\\]>`]*(jira|linear|youtrack)[^\\s)\\]>`]*|\\b[A-Z]{2,}-\\d+\\b|#\\d+", hint: "Gắn mã ticket hoặc issue vào mô tả" }
+    - { kind: "Spec / PRD", required: false, pattern: "https?://[^\\s)\\]>`]*(confluence|atlassian\\.net/wiki|notion\\.(so|site)|docs\\.google)[^\\s)\\]>`]*|\\b(confluence\\.[\\w.-]+|[\\w-]+\\.atlassian\\.net/wiki|notion\\.(so|site)|docs\\.google\\.com)/[^\\s)\\]>`]+|docs/specs?/[^\\s)\\]>`]+", hint: "Link tới yêu cầu gốc" }
 
 # Kích thước MR: minor/nit được chia cho hệ số sqrt(changedLines / sizeBaseline),
 # để MR lớn không bị phạt dồn vì nhiều lỗi vặt; blocker/critical/major giữ nguyên.
