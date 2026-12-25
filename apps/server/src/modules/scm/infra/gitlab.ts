@@ -1,13 +1,14 @@
 import { ModuleError } from "../../../kernel/errors.js";
 import { isDraft } from "../domain/draft.js";
 import { countDiff } from "../domain/diff.js";
-import type { FileDiff, ConnectionProbe, DiscoverMr, DiscoverProject, GitAuth, ProjectProbe, InlineComment, MrInfo, OpenMrRef, PlatformClient } from "../domain/types.js";
+import type { FileDiff, ConnectionProbe, DiscoverMr, DiscoverProject, GitAuth, ProjectProbe, InlineComment, MrInfo, OpenMrRef, PlatformClient, MergeOptions } from "../domain/types.js";
 
 interface GlMr {
   iid: number; title: string; description: string | null; web_url: string; source_branch: string; target_branch: string;
   author: { username: string; name: string }; state: string; draft?: boolean; work_in_progress?: boolean;
   created_at: string; updated_at: string; merged_at: string | null; closed_at: string | null; sha: string;
   diff_refs: { base_sha: string; head_sha: string; start_sha: string } | null;
+  squash?: boolean;
 }
 interface GlProject { id: number; path_with_namespace: string; web_url: string; http_url_to_repo: string; default_branch: string | null }
 
@@ -58,6 +59,7 @@ export class GitLabClient implements PlatformClient {
       targetBranch: mr.target_branch,
       authorUsername: mr.author.username,
       authorName: mr.author.name,
+      squash: Boolean(mr.squash),
       state: mr.state === "merged" ? "merged" : mr.state === "opened" ? "opened" : "closed",
       draft: isDraft(mr.draft ?? mr.work_in_progress, mr.title),
       createdAt: new Date(mr.created_at),
@@ -139,8 +141,9 @@ export class GitLabClient implements PlatformClient {
     await this.api("POST", `/projects/${this.pid(mr.projectPath)}/merge_requests/${mr.iid}/notes`, { body });
   }
 
-  async mergeMergeRequest(mr: MrInfo) {
-    await this.api("PUT", `/projects/${this.pid(mr.projectPath)}/merge_requests/${mr.iid}/merge`, { sha: mr.headSha });
+  async mergeMergeRequest(mr: MrInfo, opts: MergeOptions = {}) {
+    // Không truyền `squash` thì GitLab theo thiết lập của MR/dự án.
+    await this.api("PUT", `/projects/${this.pid(mr.projectPath)}/merge_requests/${mr.iid}/merge`, { sha: mr.headSha, ...(opts.squash === undefined ? {} : { squash: opts.squash }) });
   }
 
   /** Gọi /user, /personal_access_tokens/self, /projects để biết token dùng được không. Không ném lỗi. */

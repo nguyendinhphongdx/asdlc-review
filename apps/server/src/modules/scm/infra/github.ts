@@ -1,7 +1,7 @@
 import { isDraft } from "../domain/draft.js";
 import { ModuleError } from "../../../kernel/errors.js";
 import { countDiff } from "../domain/diff.js";
-import type { FileDiff, GitAuth, InlineComment, MrInfo, OpenMrRef, PlatformClient } from "../domain/types.js";
+import type { FileDiff, GitAuth, InlineComment, MrInfo, OpenMrRef, PlatformClient, MergeOptions } from "../domain/types.js";
 
 interface GhPr {
   number: number; title: string; body: string | null; html_url: string; state: string; draft: boolean;
@@ -84,8 +84,8 @@ export class GitHubClient implements PlatformClient {
     await this.api("POST", `/repos/${mr.projectPath}/issues/${mr.iid}/comments`, { body });
   }
 
-  async mergeMergeRequest(mr: MrInfo) {
-    await this.api("PUT", `/repos/${mr.projectPath}/pulls/${mr.iid}/merge`, { sha: mr.headSha });
+  async mergeMergeRequest(mr: MrInfo, opts: MergeOptions = {}) {
+    await this.api("PUT", `/repos/${mr.projectPath}/pulls/${mr.iid}/merge`, { sha: mr.headSha, ...(opts.squash ? { merge_method: "squash" } : {}) });
   }
 
   gitAuth(): GitAuth {

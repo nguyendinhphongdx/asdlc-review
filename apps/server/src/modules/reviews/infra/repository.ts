@@ -165,6 +165,10 @@ export class ReviewRepository {
     await this.db.reviewRun.update({ where: { id: runId }, data: { commentDraft: text } });
   }
 
+  async setHumanReviewed(runId: string, at: Date | null): Promise<void> {
+    await this.db.reviewRun.updateMany({ where: { id: runId, status: "succeeded" }, data: { humanReviewedAt: at } });
+  }
+
   async setCommentUrl(runId: string, url: string | null): Promise<void> {
     await this.db.reviewRun.update({ where: { id: runId }, data: { commentUrl: url } });
   }

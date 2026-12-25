@@ -129,6 +129,8 @@ export interface RunSummary {
   verdict: string | null;
   /** Link comment tổng hợp đã đăng lên MR; null = kết quả mới chỉ nằm trong app. */
   commentUrl: string | null;
+  /** Người review đã xác nhận xem kết quả; null = mới chỉ AI. */
+  humanReviewedAt: Date | null;
   filesChanged: number;
   additions: number;
   deletions: number;

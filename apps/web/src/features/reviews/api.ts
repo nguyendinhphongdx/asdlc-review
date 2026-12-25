@@ -35,4 +35,6 @@ export const getMrDiff = (mrId: string) => request<{ files: MrFileDiffDto[] }>(`
 export const saveRunDraft = (runId: string, body: string) => request<{ ok: boolean }>(`/api/reviews/${runId}/draft`, { method: "PUT", json: { body } });
 export const postRunComment = (runId: string, body: string) => request<{ url: string | null }>(`/api/reviews/${runId}/comment`, { method: "POST", json: { body } });
 /** Merge MR trên nền tảng (đã có hộp xác nhận ở UI). */
-export const mergeMr = (mrId: string) => request<{ state: string }>(`/api/mrs/${mrId}/merge`, { method: "POST" });
+export const setReviewed = (runId: string, reviewed: boolean) => request<{ ok: boolean }>(`/api/reviews/${runId}/reviewed`, { method: "PUT", json: { reviewed } });
+export const getMergeOptions = (mrId: string) => request<{ squash: boolean; commits: number }>(`/api/mrs/${mrId}/merge-options`);
+export const mergeMr = (mrId: string, squash?: boolean) => request<{ state: string }>(`/api/mrs/${mrId}/merge`, { method: "POST", json: squash === undefined ? {} : { squash } });

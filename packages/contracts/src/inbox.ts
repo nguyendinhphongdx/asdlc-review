@@ -1,5 +1,11 @@
-/** Ai phải làm bước tiếp theo với MR: bạn, AI, tác giả; hoặc đã đủ để merge; hoặc chưa cần đụng tới; `missed` = đã merge mà code chưa được review. */
-export type InboxBucket = "you" | "ai" | "author" | "merge" | "later" | "missed";
+/**
+ * MR đang ở đâu: chờ bạn, AI đang làm, bạn đã xem (chưa comment), đã comment (chờ tác giả/merge), đã merge,
+ * hoặc chưa cần đụng tới.
+ */
+export type InboxBucket = "you" | "ai" | "seen" | "commented" | "merged" | "later";
+
+/** Bốn mốc của một MR ở commit hiện tại. */
+export interface MrSteps { ai: boolean; human: boolean; comment: boolean; merged: boolean }
 
 /** Một MR đang mở do poller kéo về. */
 export interface InboxItemDto {
@@ -15,6 +21,7 @@ export interface InboxItemDto {
   updatedAt: string;
   headSha: string;
   bucket: InboxBucket;
+  steps: MrSteps;
   /** Vì sao MR nằm ở nhóm đó, viết cho người đọc. */
   reason: string;
   /** pending = chưa có lần review nào cho commit này; reviewed = đã review xong commit hiện tại. */

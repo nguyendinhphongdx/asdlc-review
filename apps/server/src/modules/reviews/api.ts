@@ -49,6 +49,8 @@ export interface ReviewsApi {
   appendBlock(mrId: string, block: OverviewBlock): Promise<{ runId: string; total: number } | null>;
   /** Ghi link comment tổng hợp sau khi người dùng đăng tay. */
   setCommentUrl(runId: string, url: string | null): Promise<void>;
+  /** Người review xác nhận (hoặc bỏ xác nhận) đã xem kết quả của một lần review thành công. */
+  setHumanReviewed(runId: string, reviewed: boolean): Promise<void>;
   /** Ghi đè bản nháp comment tổng hợp (người dùng gõ tay hoặc agent chat soạn lại). */
   setCommentDraft(runId: string, text: string): Promise<void>;
   listRuns(filter: RunFilter): Promise<{ items: RunListItem[]; total: number }>;
@@ -134,6 +136,7 @@ export function createReviewsModule(deps: ReviewsDeps): ReviewsApi {
       return { runId: run.id, total: all.length };
     },
     setCommentUrl: (id, url) => repo.setCommentUrl(id, url),
+    setHumanReviewed: (id, reviewed) => repo.setHumanReviewed(id, reviewed ? (deps.clock ?? systemClock).now() : null),
     setCommentDraft: (id, text) => repo.setCommentDraft(id, text),
     listRuns: (f) => repo.listRuns(f),
     setFindingFeedback: (id, fb) => repo.setFeedback(id, fb),

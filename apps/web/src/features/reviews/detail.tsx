@@ -17,7 +17,7 @@ import { Empty, ErrorBox, Loading } from "../../kernel/page.js";
 import { FileChanges } from "./changes.js";
 import { HarnessLoad, RuleChecklist } from "./coverage.js";
 import { HarnessPanel } from "../../kernel/harness.js";
-import { addNote, deleteNote, getRun, mergeMr, listFrameworks, listNotes, openRunStream, setFeedback } from "./api.js";
+import { addNote, deleteNote, getMergeOptions, getRun, mergeMr, listFrameworks, listNotes, openRunStream, setFeedback, setReviewed } from "./api.js";
 import { useReviewRequest } from "./use-review-request.js";
 import { LogTab } from "./log-tab.js";
 import { ResizeHandle, usePersistedNumber } from "../../kernel/resize.js";
@@ -77,8 +77,12 @@ export function ReviewDetailPage() {
   const re = useReviewRequest({ open: true });
   // Merge MR: không hoàn tác được nên luôn qua hộp xác nhận; chỉ khi MR còn mở.
   const [confirmMerge, setConfirmMerge] = useState(false);
+  const seen = useMutation({ mutationFn: (reviewed: boolean) => setReviewed(id, reviewed), onSuccess: () => { void qc.invalidateQueries({ queryKey: ["run", id] }); void qc.invalidateQueries({ queryKey: ["inbox"] }); } });
   const [askResult, setAskResult] = useState<{ id: number; failed: boolean; reply: string } | null>(null);
-  const merge = useMutation({ mutationFn: (mrId: string) => mergeMr(mrId), onSuccess: () => { setConfirmMerge(false); void qc.invalidateQueries({ queryKey: ["run", id] }); void qc.invalidateQueries({ queryKey: ["runs"] }); } });
+  // null = người dùng chưa đụng tới ô chọn: theo thiết lập của MR.
+  const [squash, setSquash] = useState<boolean | null>(null);
+  const mergeOpts = useQuery({ queryKey: ["merge-options", q.data?.mr.id], queryFn: () => getMergeOptions(q.data!.mr.id), enabled: confirmMerge && !!q.data, staleTime: 0 });
+  const merge = useMutation({ mutationFn: (mrId: string) => mergeMr(mrId, squash ?? mergeOpts.data?.squash), onSuccess: () => { setConfirmMerge(false); void qc.invalidateQueries({ queryKey: ["run", id] }); void qc.invalidateQueries({ queryKey: ["runs"] }); void qc.invalidateQueries({ queryKey: ["inbox"] }); } });
   const fws = useQuery({ queryKey: ["frameworks"], queryFn: listFrameworks, staleTime: 60_000 });
   const fb = useMutation({ mutationFn: (a: { id: string; v: keyof typeof FB | null }) => setFeedback(a.id, a.v), onSuccess: () => qc.invalidateQueries({ queryKey: ["run", id] }) });
   if (q.isLoading) return <Loading />;
@@ -116,7 +120,10 @@ export function ReviewDetailPage() {
         </div>
         <div className="flex items-center gap-2">
           <Button disabled={re.isPending || active} onClick={() => re.mutate({ mrId: r.mr.id })} title={active ? "Đang có một lần review chạy cho MR này" : undefined}><RotateCw />{re.isPending ? "Đang xếp hàng…" : "Review lại"}</Button>
-          {r.mr.state === "opened" && <Button variant="outline" onClick={() => { merge.reset(); setConfirmMerge(true); }} title="Merge MR này trên GitLab"><GitMerge />Merge</Button>}
+          {r.status === "succeeded" && (r.humanReviewedAt
+            ? <Button variant="ghost" disabled={seen.isPending} onClick={() => seen.mutate(false)} title={`Bạn xác nhận lúc ${fmtDate(r.humanReviewedAt)}. Bấm để bỏ xác nhận.`}><Check className="text-success-fg" />Đã xem</Button>
+            : <Button variant="outline" disabled={seen.isPending} onClick={() => seen.mutate(true)}>Xác nhận đã xem</Button>)}
+          {r.mr.state === "opened" && <Button variant="outline" onClick={() => { merge.reset(); setSquash(null); setConfirmMerge(true); }} title="Merge MR này trên GitLab"><GitMerge />Merge</Button>}
           {r.mr.state === "merged" && <Badge variant="success">Đã merge</Badge>}
           <Dialog open={confirmMerge} onOpenChange={(o) => { if (!merge.isPending) setConfirmMerge(o); }}>
             <DialogContent>
@@ -124,10 +131,14 @@ export function ReviewDetailPage() {
                 <DialogTitle>Merge !{r.mr.iid} vào {r.mr.targetBranch}?</DialogTitle>
                 <DialogDescription>Việc này merge ngay trên nền tảng và không hoàn tác được.{r.score != null && r.score < 70 ? ` Lưu ý: điểm review ${r.score}/100, thấp hơn mức đạt.` : ""}{r.findings.some((f) => f.severity === "blocker" || f.severity === "critical") ? " Review còn góp ý mức blocker/critical." : ""}</DialogDescription>
               </DialogHeader>
+              <label className="flex items-start gap-2.5 text-sm">
+                <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" disabled={merge.isPending || mergeOpts.isFetching} checked={squash ?? mergeOpts.data?.squash ?? false} onChange={(e) => setSquash(e.target.checked)} />
+                <span>Squash commit<span className="block text-xs text-muted-foreground">Gộp {mergeOpts.data ? `${mergeOpts.data.commits} commit` : "các commit"} thành một khi merge</span></span>
+              </label>
               {merge.isError && <ErrorBox error={merge.error} />}
               <DialogFooter>
                 <Button variant="ghost" disabled={merge.isPending} onClick={() => setConfirmMerge(false)}>Huỷ</Button>
-                <Button disabled={merge.isPending} onClick={() => merge.mutate(r.mr.id)}><GitMerge />{merge.isPending ? "Đang merge…" : "Merge"}</Button>
+                <Button disabled={merge.isPending || mergeOpts.isFetching} onClick={() => merge.mutate(r.mr.id)}><GitMerge />{merge.isPending ? "Đang merge…" : "Merge"}</Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>

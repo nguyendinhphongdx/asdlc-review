@@ -9,8 +9,8 @@ import { matchesBranch, type RequestReview } from "./workflows/request-review.js
 
 interface Cached { repoPath: string; mrs: DiscoverMr[]; merged: DiscoverMr[] }
 
-/** Chỉ nhắc MR merge gần đây: cũ hơn thì không còn làm gì được. */
-const MISSED_DAYS = 14;
+/** Chỉ liệt kê MR merge gần đây: cũ hơn đã có ở lịch sử. */
+const MERGED_DAYS = 14;
 
 /**
  * Hộp MR đang mở, xếp theo ai phải làm bước tiếp (xem `inbox-triage.ts`). Poller (hoặc nút "Làm mới") kéo MR đang mở của các repo đã thêm về bộ nhớ;
@@ -24,10 +24,14 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
   let polledRepos = 0;
   let inflight: Promise<{ queued: number }> | null = null;
 
-  /** MR đã merge/đóng biến khỏi danh sách đang mở: cập nhật lại trạng thái đã lưu (polling không có sự kiện báo). */
-  const syncClosed = async (repoId: string, platform: "gitlab" | "github", repoPath: string, open: Set<number>) => {
+  /**
+   * Khớp trạng thái đã lưu với danh sách đang mở: MR biến mất là đã merge/đóng (polling không có sự kiện báo),
+   * MR đang mở mà lưu là đã đóng là vừa được mở lại.
+   */
+  const syncState = async (repoId: string, platform: "gitlab" | "github", repoPath: string, open: Set<number>) => {
     const { items } = await m.reviews.listMrs({ repositoryId: repoId, state: "opened", limit: 200 });
-    for (const rec of items.filter((x) => !open.has(x.iid)).slice(0, 30)) {
+    const reopened = (await m.reviews.listMrs({ repositoryId: repoId, state: "closed", limit: 100 })).items.filter((x) => open.has(x.iid));
+    for (const rec of [...items.filter((x) => !open.has(x.iid)).slice(0, 30), ...reopened]) {
       try {
         const info = await m.scm.getMergeRequest(platform, repoPath, rec.iid);
         await m.reviews.upsertMr(toSnapshot(info, repoId, rec.memberId));
@@ -49,7 +53,7 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
         const mrs = await m.scm.listMrs(platform, repo.fullPath, "opened", "");
         const merged = await m.scm.listMrs(platform, repo.fullPath, "merged", "");
         cache.set(repo.id, { repoPath: repo.fullPath, mrs, merged });
-        await syncClosed(repo.id, platform, repo.fullPath, new Set(mrs.map((x) => x.iid)));
+        await syncState(repo.id, platform, repo.fullPath, new Set(mrs.map((x) => x.iid)));
         if (review && repo.autoReview) {
           for (const mr of mrs) {
             const r = await requestReview({ platform, projectPath: repo.fullPath, iid: mr.iid, trigger: "poll", knownHeadSha: mr.headSha });
@@ -72,6 +76,27 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
     return { queued };
   };
 
+  const base = (repoId: string, repoPath: string, mr: DiscoverMr) => ({
+    repoId, repoPath, iid: mr.iid, title: mr.title, authorUsername: mr.authorUsername, webUrl: mr.webUrl,
+    sourceBranch: mr.sourceBranch, targetBranch: mr.targetBranch, draft: mr.draft, updatedAt: mr.updatedAt.toISOString(), headSha: mr.headSha,
+  });
+  const stepsOf = (run: { status: string; commentUrl: string | null; humanReviewedAt: Date | null } | null, merged: boolean) => {
+    const done = run?.status === "succeeded" ? run : null;
+    return { ai: !!done, human: !!done?.humanReviewedAt, comment: !!done?.commentUrl, merged };
+  };
+  /** MR đã merge: nói rõ code được merge đã qua những mốc nào. */
+  const mergedItem = async (repoId: string, repoPath: string, mr: DiscoverMr, mrId: string | undefined): Promise<InboxItemDto> => {
+    const run = mrId ? await m.reviews.latestRunByHead(mrId, mr.headSha) : null;
+    const earlier = mrId ? (await m.reviews.listRuns({ mrId, status: "succeeded", limit: 1 })).items[0] : undefined;
+    const steps = stepsOf(run, true);
+    const live = run && run.status !== "skipped" ? run : null;
+    const reason = live && live.status !== "succeeded" ? triage({ run: live, reviewedBefore: false, willAutoReview: false, skipped: null }).reason
+      : !steps.ai ? (earlier ? "Merge với commit mới chưa review" : "Merge khi chưa review lần nào")
+      : steps.human || steps.comment ? "Đã merge" : "Đã merge, bạn chưa xem";
+    const status = !live ? "pending" : live.status === "succeeded" ? "reviewed" : live.status === "running" ? "running" : live.status === "queued" ? "queued" : "failed";
+    return { ...base(repoId, repoPath, mr), draft: false, bucket: "merged", reason, status, runId: live?.id ?? earlier?.id, steps };
+  };
+
   return {
     /** Gộp các lần gọi đồng thời (nút Làm mới + tick poller) thành một. */
     sync(opts: { review: boolean }): Promise<{ queued: number }> {
@@ -82,40 +107,31 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
       const repos = new Map((await m.repos.list()).map((r) => [r.id, r]));
       const items: InboxItemDto[] = [];
       const skipDraftsDefault = await m.settings.get("skipDrafts");
+      const since = Date.now() - MERGED_DAYS * 86_400_000;
       for (const [repoId, c] of cache) {
         const repo = repos.get(repoId);
         if (!repo?.enabled) continue;
+        const shown = new Set<number>();
         for (const mr of c.mrs) {
           const rec = await m.reviews.findMr(repoId, mr.iid);
+          // Vừa merge/đóng (nút Merge trong app, webhook) mà danh sách chưa poll lại.
+          if (rec && rec.state === "closed") continue;
+          if (rec && rec.state === "merged") {
+            items.push(await mergedItem(repoId, c.repoPath, mr, rec.id));
+            shown.add(mr.iid);
+            continue;
+          }
           const run = rec ? await m.reviews.latestRunByHead(rec.id, mr.headSha) : null;
           const reviewedBefore = !!rec && !run && (await m.reviews.listRuns({ mrId: rec.id, status: "succeeded", limit: 1 })).total > 0;
           const skipped = mr.draft && (repo.skipDrafts ?? skipDraftsDefault) ? "Draft, repo đang bỏ qua"
             : repo.targetBranches && !matchesBranch(repo.targetBranches, mr.targetBranch) ? "Nhánh đích ngoài phạm vi review" : null;
-          const t = triage({ run: run && run.status !== "skipped" ? run : null, reviewedBefore, willAutoReview: autoPolling && repo.autoReview, skipped });
-          items.push({
-            repoId, repoPath: c.repoPath, iid: mr.iid, title: mr.title, authorUsername: mr.authorUsername, webUrl: mr.webUrl,
-            sourceBranch: mr.sourceBranch, targetBranch: mr.targetBranch, draft: mr.draft, updatedAt: mr.updatedAt.toISOString(), headSha: mr.headSha,
-            ...t, runId: run && run.status !== "skipped" ? run.id : undefined, ...(run && (run.status === "queued" || run.status === "running") && run.stage ? { stage: run.stage } : {}), ...(run?.status === "failed" ? { error: run.error ?? undefined } : {}),
-          });
+          const live = run && run.status !== "skipped" ? run : null;
+          const t = triage({ run: live, reviewedBefore, willAutoReview: autoPolling && repo.autoReview, skipped });
+          items.push({ ...base(repoId, c.repoPath, mr), ...t, runId: live?.id, steps: stepsOf(live, false), ...(live && (live.status === "queued" || live.status === "running") && live.stage ? { stage: live.stage } : {}), ...(live?.status === "failed" ? { error: live.error ?? undefined } : {}) });
         }
-      }
-      const since = Date.now() - MISSED_DAYS * 86_400_000;
-      for (const [repoId, c] of cache) {
-        const repo = repos.get(repoId);
-        if (!repo?.enabled) continue;
         for (const mr of c.merged) {
-          if (mr.updatedAt.getTime() < since || (repo.targetBranches && !matchesBranch(repo.targetBranches, mr.targetBranch))) continue;
-          const rec = await m.reviews.findMr(repoId, mr.iid);
-          const done = rec ? (await m.reviews.listRuns({ mrId: rec.id, status: "succeeded", limit: 1 })).items[0] : undefined;
-          if (done?.headSha === mr.headSha) continue;
-          const run = rec ? await m.reviews.latestRunByHead(rec.id, mr.headSha) : null;
-          const t = triage({ run: run && run.status !== "skipped" ? run : null, reviewedBefore: false, willAutoReview: false, skipped: null });
-          items.push({
-            repoId, repoPath: c.repoPath, iid: mr.iid, title: mr.title, authorUsername: mr.authorUsername, webUrl: mr.webUrl,
-            sourceBranch: mr.sourceBranch, targetBranch: mr.targetBranch, draft: false, updatedAt: mr.updatedAt.toISOString(), headSha: mr.headSha,
-            bucket: "missed", reason: run && run.status !== "skipped" ? t.reason : done ? "Merge với commit mới chưa review" : "Merge khi chưa review lần nào",
-            status: t.status, runId: run && run.status !== "skipped" ? run.id : undefined,
-          });
+          if (shown.has(mr.iid) || mr.updatedAt.getTime() < since || (repo.targetBranches && !matchesBranch(repo.targetBranches, mr.targetBranch))) continue;
+          items.push(await mergedItem(repoId, c.repoPath, mr, (await m.reviews.findMr(repoId, mr.iid))?.id));
         }
       }
       items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));

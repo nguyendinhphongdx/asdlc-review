@@ -10,6 +10,8 @@ export interface RunSummaryDto {
   trigger: string;
   triggeredBy: string | null;
   headSha: string;
+  /** Người review đã xác nhận xem kết quả; null = mới chỉ AI. */
+  humanReviewedAt: string | null;
   provider: string | null;
   model: string | null;
   score: number | null;

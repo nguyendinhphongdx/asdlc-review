@@ -22,6 +22,7 @@ export function createReviewActions(m: Modules, log: Logger, control?: RunContro
       const { scm } = await info(run.mr.id);
       const url = (await m.scm.upsertSummaryNote(scm, `${m.publisher.summaryMarker}\n${text}`, m.publisher.summaryMarker)) ?? null;
       await m.reviews.setCommentUrl(runId, url);
+      await m.reviews.setHumanReviewed(runId, true); // tự tay đăng comment thì đương nhiên đã xem
       log.info("đăng comment tổng hợp do người dùng sửa", { runId });
       return { url };
     },
@@ -37,14 +38,19 @@ export function createReviewActions(m: Modules, log: Logger, control?: RunContro
       log.info("dừng review (không có tiến trình đang chạy)", { runId });
       return { status: "cancelled" };
     },
+    /** Thiết lập merge hiện tại của MR, để hộp xác nhận chọn sẵn đúng như trên nền tảng. */
+    async mergeOptions(mrId: string): Promise<{ squash: boolean; commits: number }> {
+      const { scm } = await info(mrId);
+      return { squash: scm.squash ?? false, commits: scm.commits };
+    },
     /** Merge MR trên nền tảng (chỉ khi còn mở), rồi đồng bộ trạng thái về DB. */
-    async merge(mrId: string): Promise<{ state: string }> {
+    async merge(mrId: string, opts: { squash?: boolean } = {}): Promise<{ state: string }> {
       const { mr, repo, scm } = await info(mrId);
       if (scm.state !== "opened") throw new ModuleError("reviews", "conflict", `MR không còn mở (${scm.state})`);
-      await m.scm.mergeMergeRequest(scm);
+      await m.scm.mergeMergeRequest(scm, opts);
       const after = await m.scm.getMergeRequest(scm.platform, repo.fullPath, mr.iid);
       await m.reviews.upsertMr(toSnapshot(after, repo.id, mr.memberId));
-      log.info("merge MR", { mrId, iid: mr.iid, state: after.state });
+      log.info("merge MR", { mrId, iid: mr.iid, state: after.state, squash: opts.squash });
       return { state: after.state };
     },
   };

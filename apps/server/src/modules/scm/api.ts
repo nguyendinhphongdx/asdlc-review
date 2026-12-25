@@ -1,6 +1,6 @@
 import type { Platform } from "@mrd/contracts";
 import { ModuleError } from "../../kernel/errors.js";
-import type { FileDiff, ConnectionProbe, DiscoverMr, DiscoverProject, GitAuth, ProjectProbe, InlineComment, MrInfo, OpenMrRef, ParsedMrUrl, PlatformClient, ScmEvent } from "./domain/types.js";
+import type { FileDiff, ConnectionProbe, DiscoverMr, DiscoverProject, GitAuth, ProjectProbe, InlineComment, MrInfo, OpenMrRef, ParsedMrUrl, PlatformClient, ScmEvent, MergeOptions } from "./domain/types.js";
 import { parseGitHubWebhook, parseGitLabWebhook, verifyGitHub, verifyGitLab } from "./domain/webhooks.js";
 import { GitHubClient } from "./infra/github.js";
 import { GitLabClient } from "./infra/gitlab.js";
@@ -30,7 +30,7 @@ export interface ScmApi {
   postInline(mr: MrInfo, comment: InlineComment): Promise<boolean>;
   reply(mr: MrInfo, body: string): Promise<void>;
   /** Merge MR (hành động không hoàn tác; caller phải có xác nhận của người dùng). Lỗi nền tảng (xung đột, pipeline, quyền) được ném ra nguyên văn. */
-  mergeMergeRequest(mr: MrInfo): Promise<void>;
+  mergeMergeRequest(mr: MrInfo, opts?: MergeOptions): Promise<void>;
   /** Diff từng file của MR (hiển thị như trang Changes của GitLab). */
   getDiffs(platform: Platform, projectPath: string, iid: number): Promise<FileDiff[]>;
   gitAuth(platform: Platform): GitAuth;
@@ -106,7 +106,7 @@ export function createScmModule(deps: ScmDeps): ScmApi {
     upsertSummaryNote: (mr, body, marker) => client(mr.platform).upsertSummaryNote(mr, body, marker),
     postInline: (mr, c) => client(mr.platform).postInline(mr, c),
     reply: (mr, body) => client(mr.platform).reply(mr, body),
-    mergeMergeRequest: (mr) => client(mr.platform).mergeMergeRequest(mr),
+    mergeMergeRequest: (mr, opts) => client(mr.platform).mergeMergeRequest(mr, opts),
     getDiffs: (platform, projectPath, iid) => client(platform).getDiffs(projectPath, iid),
     gitAuth: (p) => client(p).gitAuth(),
     userAvatar: (p, username) => client(p).userAvatar(username),

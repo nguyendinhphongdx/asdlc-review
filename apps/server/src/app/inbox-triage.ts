@@ -2,7 +2,7 @@ import type { InboxBucket, InboxItemDto } from "@mrd/contracts";
 
 export interface TriageInput {
   /** Run mới nhất ở đúng commit hiện tại (nếu có). */
-  run: { status: string; verdict: string | null; commentUrl: string | null } | null;
+  run: { status: string; verdict: string | null; commentUrl: string | null; humanReviewedAt: Date | null } | null;
   /** MR đã được review ở một commit trước đó. */
   reviewedBefore: boolean;
   /** Poller có tự xếp hàng review MR này không (đang polling và repo bật tự động). */
@@ -22,8 +22,8 @@ export function triage({ run, reviewedBefore, willAutoReview, skipped }: TriageI
   if (run?.status === "failed") return at("you", "Review bị lỗi", "failed");
   if (run?.status === "cancelled") return at("you", "Review bị dừng giữa chừng", "failed");
   if (run?.status === "succeeded") {
-    if (!run.commentUrl) return at("you", "Chờ bạn đọc và đăng comment", "reviewed");
-    return run.verdict === "approve" ? at("merge", "Đạt, chờ merge", "reviewed") : at("author", "Đã comment, chờ tác giả sửa", "reviewed");
+    if (run.commentUrl) return at("commented", run.verdict === "approve" ? "Đã comment, đạt, chờ merge" : "Đã comment, chờ tác giả sửa", "reviewed");
+    return run.humanReviewedAt ? at("seen", "Bạn đã xem, chưa comment", "reviewed") : at("you", "AI review xong, chờ bạn xem", "reviewed");
   }
   if (skipped) return at("later", skipped, "pending");
   const again = reviewedBefore ? "Có commit mới" : "Chưa review";

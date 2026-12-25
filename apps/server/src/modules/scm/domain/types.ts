@@ -26,7 +26,11 @@ export interface MrInfo {
   /** Ref chứa head của MR trong remote (dùng để fetch). */
   headRef: string;
   commits: number;
+  /** MR đang đặt sẵn là gộp commit khi merge (GitLab; GitHub không có). */
+  squash?: boolean;
 }
+
+export interface MergeOptions { squash?: boolean }
 
 export interface OpenMrRef {
   iid: number;
@@ -75,7 +79,7 @@ export interface PlatformClient {
   upsertSummaryNote(mr: MrInfo, body: string, marker: string): Promise<string | undefined>;
   postInline(mr: MrInfo, c: InlineComment): Promise<boolean>;
   reply(mr: MrInfo, body: string): Promise<void>;
-  mergeMergeRequest(mr: MrInfo): Promise<void>;
+  mergeMergeRequest(mr: MrInfo, opts?: MergeOptions): Promise<void>;
   gitAuth(): GitAuth;
   /** Ảnh đại diện của một tài khoản; null nếu không có. */
   userAvatar(username: string): Promise<string | null>;

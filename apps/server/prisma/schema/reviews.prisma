@@ -63,6 +63,8 @@ model ReviewRun {
   cacheReadTokens  Int?
   cacheWriteTokens Int?
   commentUrl       String?
+  /// Người review bấm xác nhận đã xem kết quả của lần này (commit mới = lần mới = xác nhận lại).
+  humanReviewedAt  DateTime?
   commentDraft     String? // Markdown comment tổng hợp đã dựng sẵn; người dùng sửa và đăng tay khi repo/framework tắt tự đăng
   stageTimings     String          @default("{}")
   harnessReport    String? // JSON HarnessReportDto: độ phủ harness lúc review
