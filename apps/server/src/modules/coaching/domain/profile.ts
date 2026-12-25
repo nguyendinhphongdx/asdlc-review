@@ -37,7 +37,7 @@ export function computeIssues(history: HistoryMr[]): MemberIssueDto[] {
   return [...groups]
     .map(([key, g]) => ({
       key, title: g.latest.title, category: g.latest.category, severity: g.severity, mrCount: g.hits.size, trend: trend(mrs, key),
-      examples: [...g.hits].slice(-3).reverse().map(([m, f]) => ({ iid: m.iid, title: m.title, runId: m.runs[0]!.id, file: f.file })),
+      examples: [...g.hits].slice(-3).reverse().map(([m, f]) => ({ iid: m.iid, title: m.title, runId: m.runs[0]!.id, file: f.file, finding: f.title, why: f.why, suggestion: f.suggestion, evidence: f.evidence })),
     }))
     .sort((a, b) => b.mrCount - a.mrCount || rank(b.severity) - rank(a.severity));
 }

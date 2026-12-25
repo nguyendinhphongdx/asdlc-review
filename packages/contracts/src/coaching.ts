@@ -26,7 +26,8 @@ export interface MemberIssueDto {
   /** Số MR mắc / tổng số MR đã review. */
   mrCount: number;
   trend: CoachingTrend;
-  examples: { iid: number; title: string; runId: string; file: string | null }[];
+  /** Lần gặp gần nhất trước. `title` là tiêu đề MR, `finding` là tên lỗi ở MR đó. */
+  examples: { iid: number; title: string; runId: string; file: string | null; finding: string; why: string | null; suggestion: string | null; evidence: string | null }[];
 }
 
 export interface CoachingFocus {
@@ -38,12 +39,16 @@ export interface CoachingFocus {
   signal: string;
 }
 
+/** AI nhận xét một vấn đề: thói quen đằng sau các lần mắc và nên làm gì. */
+export interface CoachingInsight { key: string; assessment: string; advice: string }
+
 export interface MemberPlanDto {
   id: string;
   createdAt: string;
   summary: string;
   strengths: string[];
   focus: CoachingFocus[];
+  insights: CoachingInsight[];
   /** Từ khi lập kế hoạch: trong `mrs` MR mới, mỗi trọng tâm còn gặp ở bao nhiêu MR. */
   followUp: { mrs: number; focus: { key: string; title: string; seen: number }[] };
   basedOnMrs: number;

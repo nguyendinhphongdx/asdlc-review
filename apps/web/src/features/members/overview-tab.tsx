@@ -1,9 +1,10 @@
-import type { CoachingTrend, MemberProfileDto } from "@mrd/contracts";
+import type { CoachingTrend, MemberPlanDto, MemberProfileDto } from "@mrd/contracts";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { fmtScore } from "../../kernel/format.js";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { fmtDate, fmtScore } from "../../kernel/format.js";
 import { Empty } from "../../kernel/page.js";
 
 const TREND: Record<CoachingTrend, { label: string; tone: string } | null> = {
@@ -23,27 +24,62 @@ function ScoreBars({ mrs }: { mrs: MemberProfileDto["mrs"] }) {
   );
 }
 
-export function OverviewTab({ p }: { p: MemberProfileDto }) {
+/** Chữ AI viết hay bọc tên hàm trong dấu `: hiện thành chữ mã thay vì dấu thô. */
+const rich = (text: string) => text.split("`").map((part, n) => (n % 2 ? <code key={n} className="font-mono text-[0.95em]">{part}</code> : part));
+
+/** Một vấn đề: chuyện gì, AI nhận xét gì, và từng lần mắc kèm code. */
+function Issue({ issue: i, total, insight }: { issue: MemberProfileDto["issues"][number]; total: number; insight: MemberPlanDto["insights"][number] | undefined }) {
+  const latest = i.examples[0];
+  return (
+    <div className="border-t pt-4 first:border-0 first:pt-0">
+      <div className="flex items-start gap-2 text-sm">
+        <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", DOT[i.severity] ?? DOT.info)} title={i.severity} />
+        <span className="min-w-0 flex-1 font-medium">{i.title}</span>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{i.mrCount}/{total} MR{TREND[i.trend] && <span className={TREND[i.trend]!.tone}> · {TREND[i.trend]!.label}</span>}</span>
+      </div>
+      <div className="ml-4 flex flex-col gap-2 text-[13px]">
+        {latest?.why && <p className="mt-1 text-muted-foreground">{rich(latest.why)}</p>}
+        {insight && (
+          <div className="rounded-lg bg-secondary px-3 py-2">
+            <p><span className="font-medium">AI nhận xét: </span>{rich(insight.assessment)}</p>
+            <p className="mt-1"><span className="font-medium">Nên làm: </span>{rich(insight.advice)}</p>
+          </div>
+        )}
+        <details>
+          <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Xem {i.examples.length} lần gặp gần nhất</summary>
+          <div className="mt-2 flex flex-col gap-3">
+            {i.examples.map((e) => (
+              <div key={e.runId} className="flex min-w-0 flex-col gap-1.5">
+                <Link to={`/reviews/${e.runId}`} className="font-medium hover:underline">!{e.iid} {e.title}</Link>
+                <p>{e.finding}{e.file && <span className="ml-1.5 font-mono text-xs text-muted-foreground">{e.file}</span>}</p>
+                {e.evidence && <pre className="max-h-40 overflow-auto rounded-md border bg-background p-2.5 font-mono text-xs">{e.evidence}</pre>}
+                {e.suggestion && <p className="text-muted-foreground">Cách sửa: {rich(e.suggestion)}</p>}
+              </div>
+            ))}
+          </div>
+        </details>
+      </div>
+    </div>
+  );
+}
+
+export function OverviewTab({ p, assessing, onAssess }: { p: MemberProfileDto; assessing: boolean; onAssess: () => void }) {
+  const latest = p.plans[0];
   const stuck = p.mrs.filter((m) => m.state === "opened" && m.openHeavy > 0);
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
       <Card>
-        <CardHeader><CardTitle>Vấn đề hay gặp</CardTitle></CardHeader>
+        <CardHeader className="flex-row items-start justify-between gap-3">
+          <div>
+            <CardTitle>Vấn đề hay gặp</CardTitle>
+            <CardDescription>{latest?.insights.length ? `AI nhận xét ngày ${fmtDate(latest.createdAt)}, dựa trên ${latest.basedOnMrs} MR` : "AI có thể đọc các lần mắc lỗi và chỉ ra thói quen đằng sau (một lượt gọi AI, kèm kế hoạch cải thiện)"}</CardDescription>
+          </div>
+          {p.issues.length > 0 && <Button size="sm" variant={latest?.insights.length ? "outline" : "default"} disabled={assessing} onClick={onAssess}>{assessing ? "AI đang đọc…" : latest?.insights.length ? "Đánh giá lại" : "Nhờ AI đánh giá"}</Button>}
+        </CardHeader>
+        {latest?.insights.length ? <p className="px-5 pb-3 text-sm">{latest.summary}</p> : null}
         <CardContent className="flex flex-col gap-4">
           {p.issues.length === 0 && <Empty>Chưa ghi nhận vấn đề nào.</Empty>}
-          {p.issues.slice(0, 8).map((i) => (
-            <div key={i.key}>
-              <div className="flex items-start gap-2 text-sm">
-                <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", DOT[i.severity] ?? DOT.info)} title={i.severity} />
-                <span className="min-w-0 flex-1 font-medium">{i.title}</span>
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{i.mrCount}/{p.mrCount} MR{TREND[i.trend] && <span className={TREND[i.trend]!.tone}> · {TREND[i.trend]!.label}</span>}</span>
-              </div>
-              <div className="ml-4 mt-1.5 h-1 rounded-full bg-secondary"><div className="h-1 rounded-full bg-primary/60" style={{ width: `${Math.round((i.mrCount / Math.max(1, p.mrCount)) * 100)}%` }} /></div>
-              <div className="ml-4 mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                {i.examples.map((e) => <Link key={e.runId} to={`/reviews/${e.runId}`} title={e.title} className="hover:text-foreground hover:underline">!{e.iid}{e.file ? ` ${e.file.split("/").pop()}` : ""}</Link>)}
-              </div>
-            </div>
-          ))}
+          {p.issues.slice(0, 8).map((i) => <Issue key={i.key} issue={i} total={p.mrCount} insight={latest?.insights.find((x) => x.key === i.key)} />)}
           {p.issues.length > 0 && <p className="text-xs text-muted-foreground">Đếm ở lần nộp đầu của mỗi MR; finding bạn đã đánh dấu không đồng ý không tính.</p>}
         </CardContent>
       </Card>

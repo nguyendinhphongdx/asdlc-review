@@ -1,4 +1,4 @@
-export interface HistoryFinding { category: string; ruleId: string | null; severity: string; kind: string; title: string; file: string | null; feedback: string | null }
+export interface HistoryFinding { category: string; ruleId: string | null; severity: string; kind: string; title: string; file: string | null; feedback: string | null; why: string | null; suggestion: string | null; evidence: string | null }
 export interface HistoryMr {
   iid: number;
   title: string;

@@ -211,7 +211,7 @@ export interface MrFact {
     deletions: number;
     durationMs: number | null;
     costUsd: number | null;
-    findings: { category: string; ruleId: string | null; severity: string; kind: string; title: string; file: string | null; feedback: string | null }[];
+    findings: { category: string; ruleId: string | null; severity: string; kind: string; title: string; file: string | null; feedback: string | null; why: string | null; suggestion: string | null; evidence: string | null }[];
   }[];
 }
 

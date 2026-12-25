@@ -251,7 +251,7 @@ export class ReviewRepository {
         runs: {
           where: { status: "succeeded", createdAt: { gte: from, lte: to } },
           orderBy: { createdAt: "asc" },
-          include: { findings: { select: { category: true, ruleId: true, severity: true, kind: true, title: true, file: true, feedback: true } } },
+          include: { findings: { select: { category: true, ruleId: true, severity: true, kind: true, title: true, file: true, feedback: true, why: true, suggestion: true, evidence: true } } },
         },
       },
     });

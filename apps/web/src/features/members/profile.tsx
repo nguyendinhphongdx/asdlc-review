@@ -61,7 +61,12 @@ export function MemberProfilePage() {
             className={cn("-mb-px h-9 border-b-2 px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring", tab === t.id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>{t.label}</button>
         ))}
       </div>
-      {tab === "overview" && <OverviewTab p={p} />}
+      {tab === "overview" && (
+        <>
+          {make.error && <ErrorBox error={make.error} />}
+          <OverviewTab p={p} assessing={make.isPending} onAssess={() => make.mutate()} />
+        </>
+      )}
       {tab === "mrs" && <DataTable<MemberMrDto> aria-label="Lịch sử MR" columns={columns} data={p.mrs} getRowId={(m) => m.runId} unit="MR" minWidth={760} search={{ placeholder: "Tìm MR…" }} initialSort={[{ id: "reviewedAt", desc: true }]} empty="Chưa có MR nào được review" />}
       {tab === "plan" && (
         <>
