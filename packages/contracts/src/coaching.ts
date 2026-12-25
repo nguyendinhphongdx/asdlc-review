@@ -67,6 +67,19 @@ export interface MemberSummaryDto {
   lastReviewedAt: string | null;
 }
 
+/** Số đo trên một tập MR đã review. `good`: lần nộp đầu đạt từ hạng B; `reReviewed`: phải review lại sau khi đổi code. */
+export interface MemberStatsDto {
+  mrs: number;
+  scored: number;
+  good: number;
+  reReviewed: number;
+  merged: number;
+  medianHoursToMerge: number | null;
+  avgScore: number | null;
+}
+
+export type MemberMonthDto = MemberStatsDto & { month: string };
+
 export interface MemberProfileDto {
   member: { id: string; name: string; team: string | null; role: string | null; avatarUrl: string | null; accounts: string[] };
   days: number;
@@ -74,6 +87,10 @@ export interface MemberProfileDto {
   avgFirstScore: number | null;
   /** Điểm lần đầu: nửa gần đây trừ nửa trước đó; null khi chưa đủ dữ liệu. */
   scoreChange: number | null;
+  stats: MemberStatsDto;
+  /** Cùng số đo trên MR của mọi thành viên, làm mốc so sánh. */
+  team: MemberStatsDto;
+  months: MemberMonthDto[];
   issues: MemberIssueDto[];
   mrs: MemberMrDto[];
   plans: MemberPlanDto[];

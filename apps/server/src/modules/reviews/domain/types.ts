@@ -205,6 +205,7 @@ export interface MrFact {
   runs: {
     id: string;
     round: number;
+    headSha: string;
     createdAt: Date;
     score: number | null;
     grade: string | null;

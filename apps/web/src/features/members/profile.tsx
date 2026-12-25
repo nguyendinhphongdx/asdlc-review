@@ -13,6 +13,7 @@ import { ErrorBox, Loading } from "../../kernel/page.js";
 import { createPlan, deletePlan, getProfile } from "./api.js";
 import { OverviewTab } from "./overview-tab.js";
 import { PlanCard } from "./plan-card.js";
+import { StatStrip } from "./trends.js";
 
 type Tab = "overview" | "mrs" | "plan";
 
@@ -42,18 +43,15 @@ export function MemberProfilePage() {
   return (
     <>
       <Link to="/members" className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />Thành viên</Link>
-      <Card><CardContent className="flex flex-wrap items-center gap-x-8 gap-y-4 p-5">
-        <div className="flex min-w-0 flex-1 items-center gap-4">
+      <Card><CardContent className="flex flex-col gap-4 p-5">
+        <div className="flex min-w-0 items-center gap-4">
           <Avatar name={p.member.name} src={p.member.avatarUrl} className="size-16 text-lg" />
           <div className="min-w-0">
             <h1 className="truncate text-xl font-bold leading-tight">{p.member.name}</h1>
             <p className="truncate text-[13px] text-muted-foreground">{[p.member.role, p.member.team, ...p.member.accounts.map((a) => `@${a.split(":").pop()}`)].filter(Boolean).join(" · ")}</p>
           </div>
         </div>
-        <dl className="flex gap-8 text-[13px]">
-          <div><dt className="text-muted-foreground">MR đã review</dt><dd className="text-lg font-semibold tabular-nums">{p.mrCount}</dd></div>
-          <div><dt className="text-muted-foreground">Điểm lúc nộp</dt><dd className="text-lg font-semibold tabular-nums">{fmtScore(p.avgFirstScore)}{p.scoreChange != null && p.scoreChange !== 0 && <span className={cn("ml-1.5 text-xs", p.scoreChange > 0 ? "text-success-fg" : "text-danger-fg")} title="Nửa gần đây so với nửa trước">{p.scoreChange > 0 ? "▲" : "▼"} {Math.abs(p.scoreChange)}</span>}</dd></div>
-        </dl>
+        <div className="border-t pt-4"><StatStrip stats={p.stats} team={p.team} /></div>
       </CardContent></Card>
       <div role="tablist" aria-label="Hồ sơ thành viên" className="flex gap-1 border-b">
         {tabs.map((t) => (

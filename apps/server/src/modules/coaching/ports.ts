@@ -6,7 +6,9 @@ export interface HistoryMr {
   repoName: string;
   state: string;
   /** Các lần review thành công, cũ → mới. */
-  runs: { id: string; createdAt: Date; score: number | null; findings: HistoryFinding[] }[];
+  openedAt: Date;
+  mergedAt: Date | null;
+  runs: { id: string; headSha: string; createdAt: Date; score: number | null; findings: HistoryFinding[] }[];
 }
 export interface MemberInfo { id: string; name: string; team: string | null; role: string | null; avatarUrl: string | null; accounts: string[] }
 
