@@ -37,50 +37,55 @@ const sentences = (...parts: (string | null | undefined)[]) =>
 /** Vấn đề là gì; chưa chắc thì nói ngay từ đầu chứ không chêm ở cuối. */
 const problem = (f: RF, t: ReturnType<typeof dict>) => (f.confidence < 0.7 && f.why ? `${t.unsure} ${sentences(f.why)}` : sentences(f.why));
 
-/** Code dẫn chứng rồi tới cách sửa. */
-const fix = (f: RF) => [f.evidence ? code(f.evidence, f.file) : "", sentences(f.suggestion), f.question?.trim() ?? ""].filter(Boolean);
+const proof = (f: RF) => (f.evidence ? code(f.evidence, f.file) : "");
+const advice = (f: RF, t: ReturnType<typeof dict>) => (f.suggestion?.trim() ? `${t.suggest} ${sentences(f.suggestion)}` : "");
+const ask = (f: RF) => f.question?.trim() ?? "";
 
-/** Lấy tối đa `n` câu đầu và không quá `max` ký tự. */
-function lead(text: string, n: number, max: number): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  const out = flat.split(/(?<=[.!?。])\s/).slice(0, n).join(" ");
-  return out.length > max ? `${out.slice(0, max - 1).trimEnd()}…` : out;
-}
-
-const TOP_FIX = 5;
+/** GitHub từ chối comment quá 65.536 ký tự; chừa chỗ cho phần người dùng viết thêm. */
+const MAX_LENGTH = 60_000;
 
 /**
- * Comment tổng hợp, viết như một người review: vài câu nhận xét, những chỗ nên sửa trước (kèm link tới dòng),
- * phần giải thích và code dẫn chứng thu gọn. Điểm số và thống kê chỉ hiện trong app.
+ * Comment tổng hợp, viết như một người review: nhận định, rồi từng vấn đề kèm vị trí, lý do, code dẫn chứng
+ * và đề xuất, cuối cùng mời tác giả phản biện. Điểm số và thống kê chỉ hiện trong app.
  */
 export function renderSummary(r: ReviewReport): string {
   const t = dict(r.language);
-  const issues = r.findings.filter(isActionable).sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || b.confidence - a.confidence);
+  const bySeverity = (a: RF, b: RF) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || b.confidence - a.confidence;
+  const issues = r.findings.filter(isActionable).sort(bySeverity);
   const heavy = issues.filter((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK.major);
   const light = issues.filter((f) => SEVERITY_RANK[f.severity] < SEVERITY_RANK.major);
-  const top = heavy.slice(0, TOP_FIX);
   const questions = r.findings.filter((f) => f.kind === "question" && f.question);
   const details = (summary: string, lines: string[]) => ["<details>", `<summary>${summary}</summary>`, "", ...lines, "</details>", ""];
-  const oneLine = (f: RF) => `- ${f.title}${f.file ? ` (${place(f, r.mr)})` : ""}`;
+  const heading = (f: RF, n: number) => `**${n}. ${f.title}**${f.file ? ` · ${place(f, r.mr)}` : ""}`;
+  const block = (lines: string[]) => lines.filter(Boolean).flatMap((x) => [x, ""]);
 
-  const out: string[] = [SUMMARY_MARKER];
-  const opening = r.summary ? lead(r.summary, 2, 360) : "";
-  if (opening) out.push(opening, "");
-  if (r.omittedFiles?.length) out.push(`${t.partial(r.omittedFiles.length)}: ${r.omittedFiles.slice(0, 10).map((f) => `\`${f}\``).join(", ")}${r.omittedFiles.length > 10 ? ", …" : ""}`, "");
+  /** `compact`: góp ý nhỏ rút còn một dòng, chỉ dùng khi comment đầy đủ vượt giới hạn của nền tảng. */
+  const build = (compact: boolean) => {
+    const out: string[] = [SUMMARY_MARKER];
+    if (r.summary.trim()) out.push(r.summary.trim(), "");
+    if (r.omittedFiles?.length) out.push(`${t.partial(r.omittedFiles.length)}: ${r.omittedFiles.slice(0, 10).map((f) => `\`${f}\``).join(", ")}${r.omittedFiles.length > 10 ? ", …" : ""}`, "");
 
-  if (!heavy.length) out.push(light.length ? t.onlyMinor : t.clean, "");
-  else {
-    out.push(t.fixFirst(top.length, r.score.verdict === "request_changes"), "");
-    // Hai dấu cách cuối dòng = xuống dòng cứng (giữ nguyên khi qua ô soạn của giao diện).
-    out.push(...top.map((f, i) => [`${i + 1}. **${f.title}**${f.file ? ` · ${place(f, r.mr)}` : ""}`, problem(f, t)].filter(Boolean).join("  \n   ")), "");
-    const proof = top.map((f, i) => ({ f, i, lines: fix(f) })).filter((x) => x.lines.length);
-    if (proof.length) out.push(...details(t.proof, proof.flatMap(({ f, i, lines }) => [`**${i + 1}. ${f.title}**`, "", ...lines.flatMap((x) => [x, ""])])));
-  }
-  const rest = [...heavy.slice(TOP_FIX), ...light];
-  if (rest.length) out.push(...details(t.more(rest.length), [...rest.map(oneLine), ""]));
-  if (questions.length) out.push(t.questions, "", ...questions.slice(0, 3).map((f) => `- ${f.question}${f.file ? ` (${place(f, r.mr)})` : ""}`), "");
-  out.push(`<sub>${t.signature}${r.dashboardUrl ? ` · [${t.dashboard}](${r.dashboardUrl})` : ""}</sub>`);
-  return out.join("\n");
+    if (!heavy.length) out.push(light.length ? t.onlyMinor : t.clean, "");
+    else out.push(t.fixFirst(heavy.length, r.score.verdict === "request_changes"), "", ...heavy.flatMap((f, i) => block([heading(f, i + 1), problem(f, t), proof(f), advice(f, t), ask(f)])));
+
+    if (light.length) {
+      out.push(t.minor(light.length), "");
+      if (compact) out.push(...light.map((f) => `- ${f.title}${f.file ? ` (${place(f, r.mr)})` : ""}`), "");
+      else {
+        out.push(...light.flatMap((f, i) => block([heading(f, heavy.length + i + 1), problem(f, t), advice(f, t), ask(f)])));
+        const code = light.map((f, i) => ({ f, n: heavy.length + i + 1 })).filter((x) => x.f.evidence);
+        if (code.length) out.push(...details(t.proof, code.flatMap(({ f, n }) => block([heading(f, n), proof(f)]))));
+      }
+    }
+    if (questions.length) out.push(t.questions, "", ...questions.map((f) => `- ${f.question}${f.file ? ` (${place(f, r.mr)})` : ""}`), "");
+    if (r.strengths.length) out.push(t.strengths, "", ...r.strengths.slice(0, 3).map((x) => `- ${x}`), "");
+    if (issues.length || questions.length) out.push(t.pushback, "");
+    out.push(`<sub>${t.signature}${r.dashboardUrl ? ` · [${t.dashboard}](${r.dashboardUrl})` : ""}</sub>`);
+    return out.join("\n");
+  };
+
+  const full = build(false);
+  return full.length > MAX_LENGTH ? build(true) : full;
 }
 
 export function selectInline(findings: RF[], minSeverity: Severity, max: number): RF[] {
@@ -92,7 +97,7 @@ export function selectInline(findings: RF[], minSeverity: Severity, max: number)
 
 export function renderInline(f: RF, language: string): string {
   const t = dict(language);
-  return [`${INLINE_MARKER}\n**${f.title}**`, problem(f, t), ...fix(f), `<sub>${t.signature}</sub>`].filter(Boolean).join("\n\n");
+  return [`${INLINE_MARKER}\n**${f.title}**`, problem(f, t), proof(f), advice(f, t), ask(f), `<sub>${t.signature}</sub>`].filter(Boolean).join("\n\n");
 }
 
 export interface StatusView {

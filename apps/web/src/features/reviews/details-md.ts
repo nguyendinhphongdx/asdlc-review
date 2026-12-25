@@ -32,10 +32,10 @@ export function detailsFromEditor(md: string): string {
 }
 
 /**
- * Phần chân comment (`---` + `<sub>…</sub>`) chứa thẻ HTML mà ô soạn không giữ được và người dùng cũng không cần sửa:
- * tách ra khỏi nội dung soạn, rồi nối lại nguyên văn khi lưu/đăng.
+ * Phần chân comment (dòng `<sub>…</sub>` cuối, bản nháp cũ có thêm `---` phía trên) chứa thẻ HTML mà ô soạn không giữ được
+ * và người dùng cũng không cần sửa: tách ra khỏi nội dung soạn, rồi nối lại nguyên văn khi lưu/đăng.
  */
 export function splitFooter(md: string): [body: string, footer: string] {
-  const i = md.lastIndexOf("\n---\n<sub>");
-  return i < 0 ? [md, ""] : [md.slice(0, i), md.slice(i)];
+  const m = /(\n---)?\n<sub>[^\n]*<\/sub>\s*$/.exec(md);
+  return m ? [md.slice(0, m.index), md.slice(m.index)] : [md, ""];
 }

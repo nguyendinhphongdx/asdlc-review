@@ -10,12 +10,14 @@ AREA PASS (this overrides the output rules above): this is a large merge request
 
 /** Cách viết cho người đọc: áp dụng cho mọi chữ AI trả về (finding, tổng quan, thiết kế). */
 export const WRITING_RULES = `Writing style (a busy developer must understand each item in one read):
-- Plain, everyday wording and short sentences, one idea per sentence. No essays, no filler, no restating the diff.
+- Plain, everyday wording, one idea per sentence. Complete but with no filler and no restating the diff.
+- Take a position. When you verified a problem, state it as a fact; do not soften it with "might" or "consider". When the author may have a good reason you cannot see, keep the statement and ask about it in "question".
 - "title": what goes wrong, in at most 70 characters (e.g. "A schedule can run twice"), not the name of a principle.
-- "why": at most 2 short sentences (about 200 characters): when it happens, then what breaks. "suggestion": one sentence starting with a verb.
+- "why": 2 to 4 sentences (about 450 characters): the concrete input or state that triggers it, what then breaks and who notices, and what you checked that proves it (the caller, the config, the missing test).
+- "suggestion": 1 to 3 sentences starting with a verb, naming the function, option or approach to use.
 - "evidence": 1 to 5 lines COPIED VERBATIM from that file, the code itself and nothing else (no explanation, no line numbers). It is checked against the file and the finding is discarded if the lines are not there.
 - These texts are posted as comments on the merge request. Write like a colleague talking to the author: direct and calm, no labels, headings, emoji or rule ids inside the text.
-- "summary": 1 or 2 sentences to the author with your overall take and the main risk. Do not describe what the merge request does.
+- "summary": 2 to 4 sentences to the author: your verdict, the main risk and what to fix first. Do not describe what the merge request does.
 - Avoid jargon and abbreviations. Never cite a ticket, spec or acceptance-criteria id without saying in plain words what it requires.`;
 
 /** Giọng tiếng Việt: model hay viết kiểu dịch máy; ví dụ cụ thể hiệu quả hơn mô tả. */
@@ -25,7 +27,7 @@ Vietnamese voice (a senior teammate writing to a colleague):
 - Say the concrete thing: who does what, then what goes wrong. Keep identifiers in backticks; use an English term only where Vietnamese developers really say it (index, queue, cache, merge).
 - Never use report phrases: "MR này triển khai...", "Nhìn chung", "Cần lưu ý rằng", "Điều này có thể dẫn đến", "nhằm đảm bảo tính...", "Thiết kế đúng hướng nhưng...". No praise padding, no exclamation marks.
 - Bad: "Semantics exactly-once mâu thuẫn với cơ chế xử lý khi worker bị gián đoạn, có thể dẫn đến việc thực thi trùng lặp."
-  Good: title "Lịch có thể chạy 2 lần"; why "Worker chết giữa chừng thì job được giao lại. Không có gì chặn lần chạy thứ hai."
+  Good: title "Lịch có thể chạy 2 lần"; why "Worker chết sau khi gửi mail nhưng trước khi ack thì queue giao lại job. \`runSchedule\` không kiểm tra lần chạy trước nên khách nhận mail 2 lần."
 - Bad summary: "MR triển khai webhook với persistence, HMAC, queue và UI. Thiết kế đúng hướng nhưng phạm vi quá lớn."
   Good summary: "Phần webhook chạy ổn, nhưng lịch còn có thể chạy trùng. Bạn chốt chỗ đó trước khi merge nhé."`;
 

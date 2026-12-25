@@ -27,22 +27,18 @@ describe("publisher", () => {
     assert.equal(inl.length, 1);
     assert.equal(inl[0]!.line, 10);
   });
-  it("phần nhìn thấy: nhận xét ngắn và tối đa 5 chỗ nên sửa; giải thích và code nằm trong mục thu gọn", () => {
-    const many: ReviewReport = {
-      ...report,
-      summary: "Câu một. Câu hai. Câu ba rất dài không nên hiện.",
-      findings: [
-        ...Array.from({ length: 8 }, (_, i) => ({ category: "x", ruleId: "COR-01", severity: (i < 2 ? "blocker" : "major") as "blocker" | "major", kind: "issue" as const, title: `Lỗi số ${i + 1}`, file: `src/f${i}.ts`, lineStart: i + 1, why: "lý do dài", evidence: "const a = 1;", suggestion: "Sửa như sau.", confidence: 0.9, source: "ai" as const, deduction: 10 })),
-        report.findings[1]!,
-      ],
-    };
-    const md = api.renderSummary(many);
+  const item = (i: number, severity: "blocker" | "major" | "minor") => ({ category: "x", ruleId: "COR-01", severity, kind: "issue" as const, title: `Lỗi số ${i}`, file: `src/f${i}.ts`, lineStart: i, why: `lý do ${i}`, evidence: `const a${i} = 1;`, suggestion: `Sửa chỗ ${i}`, confidence: 0.9, source: "ai" as const, deduction: 10 });
+  it("nêu đủ mọi vấn đề kèm lý do, code dẫn chứng, đề xuất và mời phản biện", () => {
+    const md = api.renderSummary({ ...report, summary: "Câu một. Câu hai. Câu ba.", findings: [...Array.from({ length: 8 }, (_, i) => item(i + 1, i < 2 ? "blocker" : "major")), item(9, "minor")] });
     const [visible] = md.split("<details>");
-    assert.ok(visible!.includes("Câu hai.") && !visible!.includes("Câu ba"));
-    assert.equal((visible!.match(/^\d+\. /gm) ?? []).length, 5);
-    assert.ok(visible!.includes("lý do dài.") && !visible!.includes("const a = 1;"), "vấn đề đọc được ngay, code thu gọn");
-    assert.ok(md.includes("```ts\nconst a = 1;\n```"));
-    assert.ok(md.includes("<summary>Góp ý khác (4)</summary>"));
+    assert.ok(visible!.includes("Câu ba."));
+    for (let i = 1; i <= 8; i++) assert.ok(visible!.includes(`**${i}. Lỗi số ${i}**`) && visible!.includes(`const a${i} = 1;`) && visible!.includes(`Đề xuất: Sửa chỗ ${i}.`));
+    assert.ok(visible!.includes("**9. Lỗi số 9**") && visible!.includes("lý do 9.") && !visible!.includes("const a9"), "góp ý nhỏ đọc được ngay, code thu gọn");
+    assert.ok(md.includes("```ts\nconst a9 = 1;\n```") && md.includes("trả lời ngay dưới đây") && md.includes("- tốt"));
+  });
+  it("quá giới hạn nền tảng thì rút gọn góp ý nhỏ, không mất mục nào", () => {
+    const md = api.renderSummary({ ...report, findings: Array.from({ length: 100 }, (_, i) => ({ ...item(i + 1, "minor"), why: "x".repeat(700) })) });
+    assert.ok(md.length < 60_000 && md.includes("Lỗi số 100"));
   });
   it("link tới đúng dòng ở commit đã review, đúng dạng GitLab và GitHub", () => {
     const at = (webUrl: string) => api.renderSummary({ ...report, mr: { ...report.mr, webUrl } });
@@ -60,6 +56,6 @@ describe("publisher", () => {
   it("không có vấn đề thì nói rõ", () => {
     const md = api.renderSummary({ ...report, findings: [] });
     assert.ok(md.includes("không thấy vấn đề"));
-    assert.ok(!md.includes("<details>"));
+    assert.ok(!md.includes("<details>") && !md.includes("trả lời ngay dưới đây"));
   });
 });
