@@ -43,6 +43,7 @@ export function createAgentActions(m: Modules, requestReview: RequestReview, log
         const { file, line, body = "" } = a.payload;
         const posted = file && line ? await m.scm.postInline(info, { file, line, body }) : false;
         if (!posted) await m.scm.reply(info, file && line ? `**${file}:${line}**\n\n${body}` : body);
+        await m.reviews.recordComment({ mrId: a.mrId, source: "agent", url: info.webUrl, inlineCount: posted ? 1 : 0, excerpt: body });
         note = posted ? `Đã đăng comment inline tại ${file}:${line}.` : "Đã đăng comment lên MR.";
       }
       await m.agent.setActionStatus(id, "done");

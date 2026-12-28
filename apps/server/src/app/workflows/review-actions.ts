@@ -22,6 +22,7 @@ export function createReviewActions(m: Modules, log: Logger, control?: RunContro
       const { scm } = await info(run.mr.id);
       const url = (await m.scm.upsertSummaryNote(scm, `${m.publisher.summaryMarker}\n${text}`, m.publisher.summaryMarker)) ?? null;
       await m.reviews.setCommentUrl(runId, url);
+      await m.reviews.recordComment({ mrId: run.mr.id, runId, source: "manual", url, excerpt: text.replace(/<[^>]+>|[#*_`>|]/g, "") });
       await m.reviews.setHumanReviewed(runId, true); // tự tay đăng comment thì đương nhiên đã xem
       log.info("đăng comment tổng hợp do người dùng sửa", { runId });
       return { url };

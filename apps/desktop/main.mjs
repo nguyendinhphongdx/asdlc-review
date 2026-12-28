@@ -116,7 +116,37 @@ function notify(title, body, route) {
   n.show();
 }
 const watching = () => !!win && win.isVisible() && !win.isMinimized() && win.isFocused();
+/**
+ * Comment app tự đăng (hoặc đăng lỗi). Đăng dồn dập (quét cả repo) thì gộp thành một thông báo, không bắn hàng trăm cái.
+ * Comment do người dùng tự bấm đăng thì họ đã biết nên không báo.
+ */
+const commented = new Set(); // run đã báo "đăng comment" thì khỏi báo thêm "Review xong"
+let pending = [];
+let flushTimer;
+function onComment(ev) {
+  if (ev.source !== "auto") return;
+  if (ev.runId) commented.add(ev.runId);
+  pending.push(ev);
+  flushTimer ??= setTimeout(() => void flushComments(), 8000);
+}
+async function flushComments() {
+  const batch = pending; pending = []; flushTimer = undefined;
+  if (watching()) return; // đang mở app thì đã có thông báo trong app
+  let posts = [];
+  try { posts = await (await fetch(`${url}/api/comments?limit=300`)).json(); } catch { /* vẫn báo số lượng */ }
+  const ids = new Set(batch.map((e) => e.id));
+  const mine = posts.filter((p) => ids.has(p.id));
+  const failed = batch.filter((e) => e.failed).length;
+  if (batch.length > 3 || mine.length < batch.length) {
+    const who = [...new Set(mine.map((p) => p.author))].slice(0, 4).join(", ");
+    return notify(`Đã tự đăng comment lên ${batch.length - failed} MR${failed ? `, ${failed} MR đăng lỗi` : ""}`, who ? `Tác giả: ${who}…` : "Mở app để xem danh sách", "/?comments=1");
+  }
+  for (const p of mine) {
+    notify(p.error ? `Đăng comment lỗi: !${p.iid}` : `Đã đăng comment lên !${p.iid}`, `${p.title}\n${p.repo} · @${p.author}${p.score != null ? ` · ${p.score} điểm` : ""}${p.issues ? ` · ${p.issues} vấn đề` : ""}`, p.runId ? `/reviews/${p.runId}` : "/?comments=1");
+  }
+}
 async function onRunDone(kind, runId) {
+  if (kind === "completed" && commented.delete(runId)) return;
   if (watching()) return;
   let r = null;
   try { r = await (await fetch(`${url}/api/reviews/${encodeURIComponent(runId)}`)).json(); } catch { /* vẫn báo, chỉ thiếu chi tiết */ }
@@ -137,6 +167,7 @@ async function listenEvents() {
           const block = buf.slice(0, i); buf = buf.slice(i + 2);
           const ev = /^event: (.+)$/m.exec(block)?.[1];
           const data = /^data: (.+)$/m.exec(block)?.[1];
+          if (ev === "comment" && data) { try { onComment(JSON.parse(data)); } catch { /* bỏ qua gói hỏng */ } }
           if ((ev === "completed" || ev === "failed") && data) { try { void onRunDone(ev, JSON.parse(data).runId); } catch { /* bỏ qua gói hỏng */ } }
         }
       }
@@ -154,6 +185,8 @@ async function createWindow() {
 }
 
 app.setName("ASDLC Review");
+// Windows chỉ hiện thông báo khi app có AppUserModelID trùng với shortcut do bộ cài tạo (installer.iss).
+if (process.platform === "win32") app.setAppUserModelId("vn.asdlc.review");
 // Chỉ một bản chạy cùng lúc: mở lần hai thì đưa cửa sổ đang có lên trước (tránh hai app tranh một cổng/DB).
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on("second-instance", () => { win?.show(); win?.focus(); });

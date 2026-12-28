@@ -1,7 +1,7 @@
 import type { MrKind, OverviewBlock, UsageEntryDto, UsageTaskKind } from "@mrd/contracts";
 import type { Db } from "../../../kernel/db.js";
 import { fingerprint } from "../domain/fingerprint.js";
-import type { FindingDto, MrDto, MrFact, MrSnapshot, RunDetail, RunFilter, RunListItem, RunResult, RunSummary, StartRunInput, RuleStat, RuleStats, UsageRunRow, UsageEntryInput, UsageTaskRow } from "../domain/types.js";
+import type { FindingDto, MrDto, MrFact, MrSnapshot, RunDetail, RunFilter, RunListItem, RunResult, RunSummary, StartRunInput, RuleStat, RuleStats, UsageRunRow, UsageEntryInput, UsageTaskRow, CommentPostInput, CommentPostRecord } from "../domain/types.js";
 import { parse, toMrDto, toRunSummary } from "./mappers.js";
 
 export class ReviewRepository {
@@ -167,6 +167,26 @@ export class ReviewRepository {
 
   async setHumanReviewed(runId: string, at: Date | null): Promise<void> {
     await this.db.reviewRun.updateMany({ where: { id: runId, status: "succeeded" }, data: { humanReviewedAt: at } });
+  }
+
+  async addComment(c: CommentPostInput): Promise<string> {
+    const row = await this.db.commentPost.create({ data: { mergeRequestId: c.mrId, runId: c.runId ?? null, source: c.source, url: c.url ?? null, inlineCount: c.inlineCount ?? 0, excerpt: c.excerpt.replace(/\s+/g, " ").trim().slice(0, 280), error: c.error?.slice(0, 300) ?? null } });
+    return row.id;
+  }
+
+  async listComments(limit: number): Promise<CommentPostRecord[]> {
+    const rows = await this.db.commentPost.findMany({ orderBy: { createdAt: "desc" }, take: limit, include: { mergeRequest: true } });
+    const runIds = rows.map((r) => r.runId).filter((x): x is string => Boolean(x));
+    const runs = await this.db.reviewRun.findMany({ where: { id: { in: runIds } }, select: { id: true, score: true, grade: true, findings: { select: { kind: true } } } });
+    const byId = new Map(runs.map((r) => [r.id, r]));
+    return rows.map((r) => {
+      const run = r.runId ? byId.get(r.runId) : undefined, mr = r.mergeRequest;
+      return {
+        id: r.id, runId: r.runId, mrId: mr.id, repositoryId: mr.repositoryId, iid: mr.iid, title: mr.title, author: mr.authorUsername, mrUrl: mr.webUrl,
+        source: r.source as CommentPostRecord["source"], url: r.url, score: run?.score ?? null, grade: run?.grade ?? null,
+        issues: run?.findings.filter((f) => f.kind === "issue").length ?? 0, inlineCount: r.inlineCount, excerpt: r.excerpt, error: r.error, createdAt: r.createdAt.toISOString(),
+      };
+    });
   }
 
   async setMrFlag(repositoryId: string, iid: number, flagged: boolean): Promise<void> {

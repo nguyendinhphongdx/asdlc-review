@@ -240,24 +240,26 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       emit("score", "info", `Điểm ${score.total} · hạng ${score.grade} · ${score.verdict}${score.gates.length ? ` · cổng: ${score.gates.map((g) => g.id).join(", ")}` : ""}`);
       const publishComments = repo.publishComments ?? fw.rubric.publish.comments;
       let commentUrl: string | undefined;
+      let inlineCount = 0;
+      let publishError: string | null = null;
       if (publishComments) {
-        commentUrl = await stage("publish", async () => {
+        await stage("publish", async () => {
           try {
-            const url = await m.scm.upsertSummaryNote(mr, m.publisher.renderSummary(report), m.publisher.summaryMarker);
+            commentUrl = await m.scm.upsertSummaryNote(mr, m.publisher.renderSummary(report), m.publisher.summaryMarker);
             // Không đăng lại inline cho vấn đề đã nêu ở lần review trước.
             const seen = new Set((previous?.findings ?? []).map((f) => `${f.file}|${f.ruleId}|${f.title.toLowerCase()}`));
             const drafts = m.publisher.renderInline(report, { minSeverity: fw.rubric.publish.inlineMinSeverity, max: fw.rubric.publish.maxInline });
             for (const d of drafts) {
               const f = scored.find((x) => x.file === d.file && x.lineStart === d.line && x.ruleId === d.ruleId);
               if (f && seen.has(`${f.file}|${f.ruleId}|${f.title.toLowerCase()}`)) continue;
-              await m.scm.postInline(mr, d);
+              if (await m.scm.postInline(mr, d)) inlineCount++;
             }
-            return url;
           } catch (err) {
+            publishError = String((err as Error)?.message ?? err);
             rlog.warn("đăng comment lỗi (kết quả vẫn được lưu)", { err: String(err).slice(0, 300) });
-            return undefined;
           }
         });
+        await m.reviews.recordComment({ mrId: rec.id, runId, source: "auto", url: commentUrl, inlineCount, excerpt: ai.review.summary, error: publishError });
       }
 
       if (!publishComments) emit("publish", "info", "Không tự đăng comment lên MR (đã tắt ở repo hoặc framework); sửa bản nháp bên dưới rồi bấm Đăng nếu muốn");

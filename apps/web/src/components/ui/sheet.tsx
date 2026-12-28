@@ -18,7 +18,7 @@ export function SheetContent({ className, children, ...props }: React.ComponentP
         {children}
         <Primitive.Close className="absolute right-4 top-4 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
           <XIcon className="size-4" />
-          <span className="sr-only">Đóng ngăn xem nhanh</span>
+          <span className="sr-only">Đóng ngăn bên</span>
         </Primitive.Close>
       </Primitive.Content>
     </Primitive.Portal>

@@ -126,6 +126,12 @@ export async function buildServer(c: Container, opts: ServerOptions): Promise<Fa
     return reply.status(202).send(await w.requestReview({ platform: repo.platform as "gitlab" | "github", projectPath: repo.fullPath, iid: mr.iid, trigger: "manual", force: true }));
   });
   app.post("/api/repos", async (req, reply) => reply.status(201).send(await w.registerRepo(z.object({ url: z.string() }).parse(req.body).url)));
+  // ---------- nhật ký comment đã đăng ----------
+  app.get<{ Querystring: { limit?: string } }>("/api/comments", async (req) => {
+    const [posts, repos] = await Promise.all([m.reviews.listComments(Number(req.query.limit) || 100), m.repos.list()]);
+    const names = new Map(repos.map((r) => [r.id, r.fullPath]));
+    return posts.map((p) => ({ ...p, repo: names.get(p.repositoryId) ?? "" }));
+  });
   // ---------- hộp MR chờ review (poller) ----------
   app.get("/api/inbox", async () => {
     if (!c.inbox.hasData) await c.inbox.sync({ review: false }).catch(() => undefined);

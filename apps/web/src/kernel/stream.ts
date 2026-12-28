@@ -6,6 +6,8 @@ export interface RunStreamHandlers {
   onRunStatus?: (s: { runId: string; mrId: string; status: "queued" | "running"; stage: string }) => void;
   onDone?: (kind: "completed" | "failed" | "cancelled", runId: string) => void;
   onStatus?: (connected: boolean) => void;
+  /** App vừa đăng (hoặc đăng lỗi) một comment lên MR. */
+  onComment?: (c: { id: string }) => void;
 }
 
 /** Mở luồng SSE `/api/events` (một run nếu có `runId`). Trình duyệt tự nối lại; trả hàm đóng. */
@@ -17,6 +19,7 @@ export function openRunStream(h: RunStreamHandlers, runId?: string): () => void 
   es.onerror = () => h.onStatus?.(false);
   es.addEventListener("progress", (e) => { const d = parse<{ runId: string; entry: RunActivityEntry }>(e as MessageEvent); if (d) h.onProgress?.(d.runId, d.entry); });
   es.addEventListener("status", (e) => { const d = parse<{ runId: string; mrId: string; status: "queued" | "running"; stage: string }>(e as MessageEvent); if (d) h.onRunStatus?.(d); });
+  es.addEventListener("comment", (e) => { const d = parse<{ id: string }>(e as MessageEvent); if (d) h.onComment?.(d); });
   es.addEventListener("completed", (e) => { const d = parse<{ runId: string }>(e as MessageEvent); if (d) h.onDone?.("completed", d.runId); });
   es.addEventListener("failed", (e) => { const d = parse<{ runId: string }>(e as MessageEvent); if (d) h.onDone?.("failed", d.runId); });
   es.addEventListener("cancelled", (e) => { const d = parse<{ runId: string }>(e as MessageEvent); if (d) h.onDone?.("cancelled", d.runId); });

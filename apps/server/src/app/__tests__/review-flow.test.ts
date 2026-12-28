@@ -113,6 +113,9 @@ describe("workflow review end-to-end (git thật, DB thật, AI giả)", () => {
     const [run1] = await waitRuns(1);
     assert.equal(run1!.status, "succeeded", run1!.error ?? "");
     const d = await c.modules.reviews.getRun(run1!.id);
+    // Tự đăng comment thì phải để lại nhật ký để người dùng biết vừa đăng gì, ở đâu.
+    const [post] = await c.modules.reviews.listComments();
+    assert.deepEqual([post?.source, post?.runId, post?.iid, post?.url, post?.error], ["auto", run1!.id, 7, "https://gl/note/1", null]);
 
     assert.ok(d.findings.some((f) => f.source === "static" && f.ruleId === "SEC-01"), "phải bắt được secret");
     assert.ok(d.findings.some((f) => f.source === "ai" && f.ruleId === "CON-03"));

@@ -21,6 +21,7 @@ model MergeRequest {
   reviewCount    Int         @default(0)
   updatedAt      DateTime    @updatedAt
   runs           ReviewRun[]
+  comments       CommentPost[]
 
   @@unique([repositoryId, iid])
   @@index([memberId])
@@ -171,4 +172,20 @@ model MrFlag {
   createdAt    DateTime @default(now())
 
   @@id([repositoryId, iid])
+}
+
+/** Nhật ký comment app đã đăng (hoặc đăng lỗi) lên MR, để người dùng biết AI vừa nói gì ở đâu. */
+model CommentPost {
+  id             String       @id @default(cuid())
+  mergeRequestId String
+  mergeRequest   MergeRequest @relation(fields: [mergeRequestId], references: [id], onDelete: Cascade)
+  runId          String?
+  source         String // auto | manual | agent
+  url            String?
+  inlineCount    Int          @default(0)
+  excerpt        String       @default("")
+  error          String?
+  createdAt      DateTime     @default(now())
+
+  @@index([createdAt])
 }

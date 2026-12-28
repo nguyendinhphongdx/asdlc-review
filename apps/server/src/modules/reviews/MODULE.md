@@ -32,3 +32,5 @@ Bảng `RunUsage`: mỗi dòng là một lần gọi AI (`kind` = review | synth
 
 ## Đánh dấu MR
 `setMrFlag` / `listMrFlags` lưu MR người dùng đánh dấu quan trọng (bảng `MrFlag`, khoá theo repo + iid nên đánh dấu được cả MR chưa review).
+
+`recordComment` / `listComments` là nhật ký comment đã đăng hoặc đăng lỗi (bảng `CommentPost`); ghi xong phát `reviews.comment.recorded`.

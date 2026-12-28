@@ -4,7 +4,7 @@ import { systemClock } from "../../kernel/clock.js";
 import type { Db } from "../../kernel/db.js";
 import { ModuleError } from "../../kernel/errors.js";
 import type { EventBus } from "../../kernel/event-bus.js";
-import type { MrDto, MrFact, MrSnapshot, RunDetail, RunFilter, RunListItem, RunResult, RunSummary, StartRunInput, RuleStats, UsageRunRow, UsageEntryInput, UsageTaskRow } from "./domain/types.js";
+import type { MrDto, MrFact, MrSnapshot, RunDetail, RunFilter, RunListItem, RunResult, RunSummary, StartRunInput, RuleStats, UsageRunRow, UsageEntryInput, UsageTaskRow, CommentPostInput, CommentPostRecord } from "./domain/types.js";
 import { ReviewRepository } from "./infra/repository.js";
 
 export interface ReviewsDeps {
@@ -51,6 +51,10 @@ export interface ReviewsApi {
   setCommentUrl(runId: string, url: string | null): Promise<void>;
   /** Người review xác nhận (hoặc bỏ xác nhận) đã xem kết quả của một lần review thành công. */
   setHumanReviewed(runId: string, reviewed: boolean): Promise<void>;
+  /** Ghi một lần đăng comment (hoặc đăng lỗi) và phát sự kiện. Không ném lỗi: ghi nhật ký không được làm hỏng việc đăng. */
+  recordComment(input: CommentPostInput): Promise<void>;
+  /** Comment đã đăng, mới nhất trước. */
+  listComments(limit?: number): Promise<CommentPostRecord[]>;
   /** Đánh dấu / bỏ đánh dấu MR quan trọng. */
   setMrFlag(repositoryId: string, iid: number, flagged: boolean): Promise<void>;
   listMrFlags(): Promise<{ repositoryId: string; iid: number }[]>;
@@ -141,6 +145,11 @@ export function createReviewsModule(deps: ReviewsDeps): ReviewsApi {
     setCommentUrl: (id, url) => repo.setCommentUrl(id, url),
     setHumanReviewed: (id, reviewed) => repo.setHumanReviewed(id, reviewed ? (deps.clock ?? systemClock).now() : null),
     setCommentDraft: (id, text) => repo.setCommentDraft(id, text),
+    async recordComment(input) {
+      const id = await repo.addComment(input).catch(() => null);
+      if (id) deps.events.publish("reviews.comment.recorded", { id, runId: input.runId ?? null, source: input.source, failed: Boolean(input.error) });
+    },
+    listComments: (limit = 100) => repo.listComments(Math.min(Math.max(limit, 1), 300)),
     setMrFlag: (repositoryId, iid, flagged) => repo.setMrFlag(repositoryId, iid, flagged),
     listMrFlags: () => repo.listMrFlags(),
     listRuns: (f) => repo.listRuns(f),

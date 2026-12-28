@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useTheme } from "@/hooks/use-theme";
 import { FrameworkPage } from "../features/framework/index.js";
 import { LeaderboardPage } from "../features/leaderboard/index.js";
+import { CommentNotifications } from "../features/notifications/index.js";
 import { MemberProfilePage, MembersPage } from "../features/members/index.js";
 import { OverviewPage } from "../features/overview/index.js";
 import { ReposPage } from "../features/repos/index.js";
@@ -70,6 +71,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <span className="font-medium">{current?.label ?? "Chi tiết"}</span>
           <div className="ml-auto flex items-center gap-2">
             {current?.range && <RangePicker />}
+            <CommentNotifications />
             <Button variant="ghost" size="icon" onClick={toggle} aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}>{dark ? <Sun /> : <Moon />}</Button>
           </div>
         </header>

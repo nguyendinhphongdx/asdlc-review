@@ -52,3 +52,26 @@ export interface InboxDto {
   /** Tổng MR đang mở thấy được ở lần poll gần nhất (kể cả MR đã review). */
   openMrs: number;
 }
+
+/** Một lần app đăng comment lên MR (hoặc đăng lỗi). `auto`: tự đăng sau review; `manual`: người dùng bấm Đăng; `agent`: duyệt đề xuất trong chat. */
+export type CommentSource = "auto" | "manual" | "agent";
+export interface CommentPostDto {
+  id: string;
+  runId: string | null;
+  mrId: string;
+  repositoryId: string;
+  repo: string;
+  iid: number;
+  title: string;
+  author: string;
+  source: CommentSource;
+  url: string | null;
+  mrUrl: string;
+  score: number | null;
+  grade: string | null;
+  issues: number;
+  inlineCount: number;
+  excerpt: string;
+  error: string | null;
+  createdAt: string;
+}
