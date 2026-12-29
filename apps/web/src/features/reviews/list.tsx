@@ -65,7 +65,7 @@ const EMPTY: Record<ViewId, string> = {
   all: "Không có MR nào. Bấm “Làm mới” để poll ngay, hoặc “Tìm MR” để chọn MR từ repo chưa thêm.",
 };
 /** Đáng chú ý: bạn đánh dấu, hoặc MR đang mở bị xung đột / còn lỗi blocker, critical. */
-const noteworthy = (i: InboxItemDto) => i.flagged || (i.bucket !== "merged" && (i.conflicts || i.severe > 0));
+const noteworthy = (i: InboxItemDto) => i.flagged || (i.bucket !== "merged" && (i.conflicts || i.severe > 0 || i.authorReplies > 0));
 const itemKey = (i: InboxItemDto) => `${i.repoId}-${i.iid}`;
 const ago = (iso: string | null) => (iso ? fmtDate(iso) : "chưa lần nào");
 const RUN_STATUS = { succeeded: "Hoàn tất", failed: "Lỗi", running: "Đang review", queued: "Đang chờ", skipped: "Bỏ qua" } as const;
@@ -106,7 +106,7 @@ function InboxTab() {
     { accessorKey: "updatedAt", header: "Cập nhật", meta: { className: "text-xs text-muted-foreground whitespace-nowrap" }, cell: ({ getValue }) => fmtDate(getValue<string>()) },
     { id: "status", header: "Trạng thái", accessorFn: (i) => i.reason,
       cell: ({ row: { original: i } }) => (<div className="flex flex-col items-start gap-1.5">
-        <span><Tip text={i.error ?? (explain(i.reason) ? `${explain(i.reason)!.meaning} Tiếp theo: ${explain(i.reason)!.next}.` : i.reason)}><span tabIndex={0} className="inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"><Badge variant={badge(i)}>{i.status === "running" && <Loader2 className="size-3 animate-spin" aria-hidden="true" />}{i.reason}{i.status === "running" && i.stage && i.stage !== "start" ? ` · ${stageLabel(i.stage)}` : ""}</Badge></span></Tip>{i.draft && <Badge className="ml-1.5">Draft</Badge>}{i.conflicts && <span className="ml-1.5"><ConflictBadge /></span>}{i.severe > 0 && i.bucket !== "merged" && <Badge variant="danger" className="ml-1.5">{i.severe} lỗi nặng</Badge>}</span>
+        <span><Tip text={i.error ?? (explain(i.reason) ? `${explain(i.reason)!.meaning} Tiếp theo: ${explain(i.reason)!.next}.` : i.reason)}><span tabIndex={0} className="inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"><Badge variant={badge(i)}>{i.status === "running" && <Loader2 className="size-3 animate-spin" aria-hidden="true" />}{i.reason}{i.status === "running" && i.stage && i.stage !== "start" ? ` · ${stageLabel(i.stage)}` : ""}</Badge></span></Tip>{i.draft && <Badge className="ml-1.5">Draft</Badge>}{i.conflicts && <span className="ml-1.5"><ConflictBadge /></span>}{i.severe > 0 && i.bucket !== "merged" && <Badge variant="danger" className="ml-1.5">{i.severe} lỗi nặng</Badge>}{i.authorReplies > 0 && <Badge variant="warning" className="ml-1.5" title="Tác giả đã viết sau lần review gần nhất, chưa ai trả lời">{i.authorReplies} phản hồi mới</Badge>}</span>
         <MrStepsBar steps={i.steps} />
       </div>) },
     { id: "review", header: () => <span className="sr-only">Thao tác nhanh</span>, enableSorting: false, enableHiding: false, meta: { className: "w-32 text-right", headerClassName: "w-32" },

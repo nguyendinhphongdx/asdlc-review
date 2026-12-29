@@ -2,6 +2,7 @@ import type { InboxDto, InboxItemDto } from "@mrd/contracts";
 import type { Logger } from "../kernel/logger.js";
 import type { DiscoverMr } from "../modules/scm/index.js";
 import type { Modules } from "./modules.js";
+import { toDiscussionDto, unansweredByAuthor } from "./discussion.js";
 import { triage } from "./inbox-triage.js";
 import { toSnapshot } from "./workflows/mappers.js";
 import { syncAvatars } from "./workflows/sync-avatars.js";
@@ -23,6 +24,39 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
   let errors: InboxDto["errors"] = [];
   let polledRepos = 0;
   let inflight: Promise<{ queued: number }> | null = null;
+  /** MR đang đợi yên trước khi tự review: đợi từ khi nào và dự kiến chạy lúc nào. */
+  const waiting = new Map<string, { head: string; since: number; until: number }>();
+  /** Số phản hồi chưa trả lời, tính lại chỉ khi MR có cập nhật hoặc có lần review mới. */
+  const replies = new Map<string, { stamp: string; count: number }>();
+
+  /**
+   * Tác giả hay push rồi mới viết giải thích: đợi MR yên đủ `quietMin` phút mới review.
+   * MR bị chạm liên tục thì sau tối đa max(60, 6 × quiet) phút vẫn chạy, không để treo mãi.
+   */
+  const settled = (key: string, mr: DiscoverMr, quietMin: number): boolean => {
+    const now = Date.now(), quiet = quietMin * 60_000;
+    const prev = waiting.get(key);
+    const since = prev?.head === mr.headSha ? prev.since : now;
+    const until = Math.min(mr.updatedAt.getTime() + quiet, since + Math.max(60 * 60_000, 6 * quiet));
+    if (quiet && now < until) { waiting.set(key, { head: mr.headSha, since, until }); return false; }
+    waiting.delete(key);
+    return true;
+  };
+
+  const countReplies = async (repoId: string, platform: "gitlab" | "github", repoPath: string, mr: DiscoverMr) => {
+    const key = `${repoId}:${mr.iid}`;
+    const rec = await m.reviews.findMr(repoId, mr.iid);
+    const last = rec ? (await m.reviews.listRuns({ mrId: rec.id, status: "succeeded", limit: 1 })).items[0] : undefined;
+    if (!last) return;
+    const stamp = `${mr.updatedAt.getTime()}:${last.id}`;
+    if (replies.get(key)?.stamp === stamp) return;
+    try {
+      const d = toDiscussionDto(await m.scm.listDiscussion(platform, repoPath, mr.iid), mr.authorUsername, [m.publisher.summaryMarker, m.publisher.inlineMarker]);
+      replies.set(key, { stamp, count: unansweredByAuthor(d.notes, new Date(last.createdAt).toISOString()) });
+    } catch (err) {
+      log.warn("poll: không đọc được comment MR", { repo: repoPath, iid: mr.iid, err: String(err).slice(0, 200) });
+    }
+  };
 
   /**
    * Khớp trạng thái đã lưu với danh sách đang mở: MR biến mất là đã merge/đóng (polling không có sự kiện báo),
@@ -54,8 +88,13 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
         const merged = await m.scm.listMrs(platform, repo.fullPath, "merged", "");
         cache.set(repo.id, { repoPath: repo.fullPath, mrs, merged });
         await syncState(repo.id, platform, repo.fullPath, new Set(mrs.map((x) => x.iid)));
+        for (const mr of mrs) await countReplies(repo.id, platform, repo.fullPath, mr);
         if (review && repo.autoReview) {
+          const quietMin = await m.settings.get("autoReviewQuietMin");
           for (const mr of mrs) {
+            const rec = await m.reviews.findMr(repo.id, mr.iid);
+            // Commit này đã có lần chạy thì không có gì phải đợi.
+            if (!(rec && (await m.reviews.latestRunByHead(rec.id, mr.headSha))) && !mr.draft && !settled(`${repo.id}:${mr.iid}`, mr, quietMin)) continue;
             const r = await requestReview({ platform, projectPath: repo.fullPath, iid: mr.iid, trigger: "poll", knownHeadSha: mr.headSha });
             if (r.status === "queued") queued++;
           }
@@ -78,7 +117,7 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
 
   const base = (repoId: string, repoPath: string, mr: DiscoverMr) => ({
     repoId, repoPath, iid: mr.iid, title: mr.title, authorUsername: mr.authorUsername, webUrl: mr.webUrl,
-    sourceBranch: mr.sourceBranch, targetBranch: mr.targetBranch, draft: mr.draft, flagged: false, conflicts: !!mr.conflicts, severe: 0, updatedAt: mr.updatedAt.toISOString(), headSha: mr.headSha,
+    sourceBranch: mr.sourceBranch, targetBranch: mr.targetBranch, draft: mr.draft, flagged: false, conflicts: !!mr.conflicts, severe: 0, authorReplies: 0, updatedAt: mr.updatedAt.toISOString(), headSha: mr.headSha,
   });
   const stepsOf = (run: { status: string; commentUrl: string | null; humanReviewedAt: Date | null } | null, merged: boolean) => {
     const done = run?.status === "succeeded" ? run : null;
@@ -138,7 +177,9 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
             : repo.targetBranches && !matchesBranch(repo.targetBranches, mr.targetBranch) ? "Nhánh đích ngoài phạm vi review" : null;
           const live = run && run.status !== "skipped" ? run : null;
           const t = triage({ run: live, reviewedBefore, willAutoReview: autoPolling && repo.autoReview, skipped });
-          items.push({ ...base(repoId, c.repoPath, mr), ...t, severe: live?.status === "succeeded" ? await severeOf(rec!.id, mr.headSha) : 0, runId: live?.id, steps: stepsOf(live, false), ...(live && (live.status === "queued" || live.status === "running") && live.stage ? { stage: live.stage } : {}), ...(live?.status === "failed" ? { error: live.error ?? undefined } : {}) });
+          const wait = waiting.get(`${repoId}:${mr.iid}`);
+          if (!live && !skipped && wait?.head === mr.headSha && autoPolling && repo.autoReview) t.reason = `Đợi MR yên, tự review sau ~${Math.max(1, Math.ceil((wait.until - Date.now()) / 60_000))} phút`;
+          items.push({ ...base(repoId, c.repoPath, mr), ...t, authorReplies: replies.get(`${repoId}:${mr.iid}`)?.count ?? 0, severe: live?.status === "succeeded" ? await severeOf(rec!.id, mr.headSha) : 0, runId: live?.id, steps: stepsOf(live, false), ...(live && (live.status === "queued" || live.status === "running") && live.stage ? { stage: live.stage } : {}), ...(live?.status === "failed" ? { error: live.error ?? undefined } : {}) });
         }
         for (const mr of c.merged) {
           if (shown.has(mr.iid) || mr.updatedAt.getTime() < since || (repo.targetBranches && !matchesBranch(repo.targetBranches, mr.targetBranch))) continue;

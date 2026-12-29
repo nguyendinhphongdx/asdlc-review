@@ -22,6 +22,8 @@ export const SETTING_SCHEMAS = {
   workDir: z.string().max(500).refine((v) => v === "" || path.isAbsolute(v), "Phải là đường dẫn tuyệt đối"),
   triggerMode: z.enum(["polling", "webhook", "manual"]),
   pollIntervalMin: z.number().int().min(1).max(120),
+  /** Tự review chỉ chạy khi MR đã yên (không push, không comment) chừng này phút; 0 = chạy ngay. */
+  autoReviewQuietMin: z.number().int().min(0).max(240),
 } as const;
 
 /** Khoá dạng bản đồ: cập nhật gộp từng mục thay vì ghi đè cả bản đồ (client chỉ gửi phần đổi). */

@@ -48,6 +48,8 @@ export interface ReviewRequest {
   notebook?: string[];
   /** Ghi chú của người cho AI về MR này (tác giả/người review). */
   notes?: { author: string; text: string }[];
+  /** Comment của người trên MR (trên GitLab/GitHub), cũ trước mới sau. */
+  discussion?: { author: string; text: string; isAuthor: boolean; file: string | null; line: number | null; replyTo: string | null }[];
   /** Kết quả vòng review trước (nếu có) để AI kiểm tra lại thay vì bắt đầu từ đầu. */
   previousRound?: { round: number; findings: { title: string; file: string | null; line: number | null; severity: string; status: "fixed" | "dismissed" | "open" }[] };
   /** Review tăng dần: `diff` chỉ gồm thay đổi kể từ commit đã review ở lượt trước. */

@@ -54,7 +54,7 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
       reviewProvider: config.REVIEW_PROVIDER, defaultFramework: "asdlc",
       providerModels: {}, aiRoles: { chat: { provider: "", model: "" } },
       passScore: 70, skipDrafts: true, incrementalReview: true, diffBudgetChars: config.DIFF_BUDGET_CHARS, maxBudgetUsd: config.CLAUDE_MAX_BUDGET_USD,
-      workDir: "", triggerMode: "polling", pollIntervalMin: config.POLL_INTERVAL_MIN > 0 ? config.POLL_INTERVAL_MIN : 5,
+      workDir: "", triggerMode: "polling", pollIntervalMin: config.POLL_INTERVAL_MIN > 0 ? config.POLL_INTERVAL_MIN : 5, autoReviewQuietMin: 10,
     },
   });
   // Thư mục clone/làm việc: mặc định trong DATA_DIR, đổi được trên UI (cache cập nhật khi cài đặt đổi).

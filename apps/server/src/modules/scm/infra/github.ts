@@ -61,6 +61,20 @@ export class GitHubClient implements PlatformClient {
     return prs.filter((p) => !updatedAfter || new Date(p.updated_at) > updatedAfter).map((p) => ({ iid: p.number, headSha: p.head.sha, updatedAt: new Date(p.updated_at), draft: isDraft(p.draft, p.title) }));
   }
 
+  async listDiscussion(projectPath: string, iid: number) {
+    type C = { id: number; body: string | null; created_at: string; user: { login: string }; path?: string; line?: number | null; in_reply_to_id?: number };
+    const [general, inline, commits] = await Promise.all([
+      this.api<C[]>("GET", `/repos/${projectPath}/issues/${iid}/comments?per_page=100`),
+      this.api<C[]>("GET", `/repos/${projectPath}/pulls/${iid}/comments?per_page=100`),
+      this.api<{ sha: string; commit: { message: string; author: { name: string; date: string } } }[]>("GET", `/repos/${projectPath}/pulls/${iid}/commits?per_page=100`),
+    ]);
+    const note = (c: C, threadId: string) => ({ id: String(c.id), threadId, author: c.user.login, authorName: c.user.login, body: c.body ?? "", createdAt: new Date(c.created_at), file: c.path ?? null, line: c.line ?? null, resolved: null });
+    return {
+      notes: [...general.map((c) => note(c, `i${c.id}`)), ...inline.map((c) => note(c, `r${c.in_reply_to_id ?? c.id}`))].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
+      commits: commits.map((c) => ({ sha: c.sha, title: c.commit.message.split("\n")[0]!, author: c.commit.author.name, createdAt: new Date(c.commit.author.date) })),
+    };
+  }
+
   async upsertSummaryNote(mr: MrInfo, body: string, marker: string) {
     const comments = await this.api<{ id: number; body: string }[]>("GET", `/repos/${mr.projectPath}/issues/${mr.iid}/comments?per_page=100`);
     const existing = comments.find((c) => c.body.includes(marker));

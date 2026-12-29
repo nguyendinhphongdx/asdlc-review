@@ -74,7 +74,13 @@ export interface GitAuth {
 import type { MrFileDiffDto as FileDiff } from "@mrd/contracts";
 export type { FileDiff };
 
+export interface DiscussionNote { id: string; threadId: string; author: string; authorName: string; body: string; createdAt: Date; file: string | null; line: number | null; resolved: boolean | null }
+export interface MrCommit { sha: string; title: string; author: string; createdAt: Date }
+/** Trao đổi trên MR: comment của người và app (bỏ ghi chú hệ thống), kèm các commit. */
+export interface Discussion { notes: DiscussionNote[]; commits: MrCommit[] }
+
 export interface PlatformClient {
+  listDiscussion(projectPath: string, iid: number): Promise<Discussion>;
   isConfigured(): boolean;
   getMergeRequest(projectPath: string, iid: number): Promise<MrInfo>;
   listOpen(projectPath: string, updatedAfter?: Date): Promise<OpenMrRef[]>;

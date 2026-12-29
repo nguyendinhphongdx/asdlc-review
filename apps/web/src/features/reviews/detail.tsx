@@ -20,6 +20,7 @@ import { HarnessPanel } from "../../kernel/harness.js";
 import { addNote, deleteNote, getMergeOptions, getRun, mergeMr, listFrameworks, listNotes, openRunStream, setFeedback, setReviewed } from "./api.js";
 import { useReviewRequest } from "./use-review-request.js";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DiscussionTab, useDiscussion } from "./discussion.js";
 import { CloseMrDialog, ConflictBadge, FlagButton, useFlagMr } from "./mr-actions.js";
 import { LogTab } from "./log-tab.js";
 import { ResizeHandle, usePersistedNumber } from "../../kernel/resize.js";
@@ -42,7 +43,7 @@ const FB = { agree: "Đồng ý", disagree: "Không đồng ý", fixed: "Đã s�
 const PANEL_MIN = 380;
 const CHAT_MIN = 320;
 
-type TabId = "overview" | "progress" | "changes" | "findings" | "context" | "log";
+type TabId = "overview" | "progress" | "changes" | "findings" | "context" | "log" | "discussion";
 
 export function ReviewDetailPage() {
   const { id = "" } = useParams();
@@ -85,6 +86,7 @@ export function ReviewDetailPage() {
   const [squash, setSquash] = useState<boolean | null>(null);
   const mergeOpts = useQuery({ queryKey: ["merge-options", q.data?.mr.id], queryFn: () => getMergeOptions(q.data!.mr.id), enabled: !!q.data, staleTime: 30_000 });
   const flag = useFlagMr();
+  const thread = useDiscussion(q.data?.mr.id);
   const [closing, setClosing] = useState(false);
   const merge = useMutation({ mutationFn: (mrId: string) => mergeMr(mrId, squash ?? mergeOpts.data?.squash), onSuccess: () => { setConfirmMerge(false); void qc.invalidateQueries({ queryKey: ["run", id] }); void qc.invalidateQueries({ queryKey: ["runs"] }); void qc.invalidateQueries({ queryKey: ["inbox"] }); } });
   const fws = useQuery({ queryKey: ["frameworks"], queryFn: listFrameworks, staleTime: 60_000 });
@@ -100,12 +102,13 @@ export function ReviewDetailPage() {
   const openFile = (path: string) => { setFocus({ id: Date.now(), path }); setTab("changes"); };
   const openLog = (stage: string) => { setOpenStage(stage); setTab("log"); };
   const openFindings = r.findings.filter((f) => f.feedback !== "fixed" && f.feedback !== "disagree").length;
-  const TAB_TIPS: Record<TabId, string> = {"overview": "Mục đích MR, sơ đồ luồng/kiến trúc do AI vẽ, điểm và kết luận", "progress": "Từng bước của pipeline review, thời gian và log gần nhất", "changes": "Diff đầy đủ theo file, kèm góp ý của AI ngay trên dòng code", "findings": "Danh sách góp ý của AI; số trong ô là góp ý chưa xử lý", "log": "Nhật ký chi tiết từng bước, thời gian và chi phí", "context": "Những gì AI đã nhận: bộ nhớ repo, ghi chú MR, kết quả vòng trước"};
+  const TAB_TIPS: Record<TabId, string> = {"overview": "Mục đích MR, sơ đồ luồng/kiến trúc do AI vẽ, điểm và kết luận", "progress": "Từng bước của pipeline review, thời gian và log gần nhất", "changes": "Diff đầy đủ theo file, kèm góp ý của AI ngay trên dòng code", "findings": "Danh sách góp ý của AI; số trong ô là góp ý chưa xử lý", "discussion": "Comment, trả lời và các lần push trên MR; số trong ô là comment của người", "log": "Nhật ký chi tiết từng bước, thời gian và chi phí", "context": "Những gì AI đã nhận: bộ nhớ repo, ghi chú MR, kết quả vòng trước"};
   const tabs: { id: TabId; label: string; count?: number | string; tone?: "live" | "warn" }[] = [
     { id: "overview", label: "Tổng quan" },
     { id: "progress", label: "Tiến trình", count: active ? "LIVE" : undefined, tone: "live" },
     { id: "changes", label: "Thay đổi", count: r.files.length || r.filesChanged || undefined },
     { id: "findings", label: "Góp ý", count: r.findings.length ? openFindings : undefined, tone: "warn" },
+    { id: "discussion", label: "Thảo luận", count: thread.data?.notes.filter((n) => !n.fromApp).length || undefined },
     { id: "log", label: "Nhật ký" },
     { id: "context", label: "Ngữ cảnh AI" },
   ];
@@ -191,6 +194,7 @@ export function ReviewDetailPage() {
             {tab === "progress" && <ProgressTab r={r} entries={entries} onOpenLog={openLog} />}
             {tab === "changes" && <FileChanges mrId={r.mr.id} files={r.files ?? []} findings={r.findings} focus={focus} onViewing={setViewFile} onSelect={setSelection} />}
             {tab === "findings" && <Findings findings={r.findings} onFeedback={(fid, v) => fb.mutate({ id: fid, v })} />}
+            {tab === "discussion" && <DiscussionTab mrId={r.mr.id} mrUrl={r.mr.webUrl} reviewedAt={r.createdAt} />}
             {tab === "context" && <ContextTab r={r} frameworkName={fwName} />}
             {tab === "log" && <LogTab r={r} entries={entries} open={openStage} onOpen={setOpenStage} />}
           </div>

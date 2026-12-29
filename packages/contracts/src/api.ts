@@ -182,6 +182,7 @@ export interface SettingsDto {
   triggerMode: "polling" | "webhook" | "manual";
   /** Chu kỳ quét (phút) khi triggerMode = polling. */
   pollIntervalMin: number;
+  autoReviewQuietMin: number;
 }
 
 /** Vai trò dùng AI: provider "" = dùng chung provider review; model "" = model mặc định của provider được chọn. */

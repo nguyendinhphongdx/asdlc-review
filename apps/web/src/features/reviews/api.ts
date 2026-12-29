@@ -1,4 +1,4 @@
-import type { UsageEntryDto, MrFileDiffDto, InboxDto, ChatImageDto, ChatReplyDto, ChatStateDto, LessonDto, NoteDto, DiscoverMrDto, DiscoverProjectDto, FrameworkInfoDto, Paged, RequestReviewResultDto, RunDetailDto, RunListItemDto, ChatViewingDto, ChatRefDto } from "@mrd/contracts";
+import type { MrDiscussionDto, UsageEntryDto, MrFileDiffDto, InboxDto, ChatImageDto, ChatReplyDto, ChatStateDto, LessonDto, NoteDto, DiscoverMrDto, DiscoverProjectDto, FrameworkInfoDto, Paged, RequestReviewResultDto, RunDetailDto, RunListItemDto, ChatViewingDto, ChatRefDto } from "@mrd/contracts";
 import { qs, request } from "../../kernel/http.js";
 export const listRuns = (p: { limit?: number; offset?: number; minScore?: number; maxScore?: number; status?: string }) =>
   request<Paged<RunListItemDto>>(`/api/reviews${qs(p)}`);
@@ -20,6 +20,7 @@ export const sendChat = (mrId: string, text: string, images: ChatImageDto[] = []
 export const approveLesson = (id: string) => request<LessonDto>(`/api/lessons/${id}/approve`, { method: "POST", json: {} });
 export const rejectLesson = (id: string) => request<LessonDto>(`/api/lessons/${id}/reject`, { method: "POST", json: {} });
 export const deleteLesson = (id: string) => request<void>(`/api/lessons/${id}`, { method: "DELETE" });
+export const getDiscussion = (mrId: string) => request<MrDiscussionDto>(`/api/mrs/${mrId}/discussion`);
 export const listNotes = (mrId: string) => request<NoteDto[]>(`/api/mrs/${mrId}/notes`);
 export const addNote = (mrId: string, text: string) => request<NoteDto>(`/api/mrs/${mrId}/notes`, { method: "POST", json: { text } });
 export const deleteNote = (id: string) => request<void>(`/api/notes/${id}`, { method: "DELETE" });

@@ -1,3 +1,4 @@
+import { authorRepliedSince, readForReview } from "../discussion.js";
 import { checkMrDescription, descriptionFindings } from "./mr-description.js";
 import { verifyEvidence } from "./evidence.js";
 import { canBuildOn, carryOverFindings, mergeChecks } from "./incremental.js";
@@ -106,11 +107,14 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       );
       emit("framework", "info", `Dùng framework ${fw.rubric.name} v${fw.rubric.version}${fw.repoConfig ? " + .asdlc.yml của repo" : ""}${fw.repoConfigError ? " (.asdlc.yml lỗi nên bị bỏ qua)" : ""}`);
       // Review tăng dần: lần trước đã review tới `previous.headSha` (là tổ tiên của head hiện tại) → chỉ đọc commit mới.
-      const delta = ws.incremental && canBuildOn(previous, fw.rubric, mr.headSha) ? ws.incremental : undefined;
+      // Đọc comment ngay trước khi review: lời giải thích đẩy lên sau commit vẫn được tính.
+      const discussion = await readForReview(m, mr, (level, msg) => emit("review", level, msg));
+      const replied = !!previous && authorRepliedSince(discussion, new Date(previous.createdAt));
+      const delta = ws.incremental && !replied && canBuildOn(previous, fw.rubric, mr.headSha) ? ws.incremental : undefined;
       const inc = delta && delta.files.length > 0 && delta.files.length <= 40 && !delta.omittedFiles.length && delta.diff.length <= cfg.diffBudgetChars / 2 ? delta : undefined;
       const incFiles = new Set(inc?.files ?? []);
       if (inc) emit("review", "info", `Review tăng dần: chỉ đọc ${inc.files.length} file đổi từ commit ${inc.sinceSha.slice(0, 8)} (lần review trước); kết quả cũ của file còn lại được giữ`);
-      else if (ws.incremental) emit("review", "info", `Review đầy đủ: ${!delta ? "bộ tiêu chí đã đổi" : !delta.files.length ? "commit mới không đổi file nào của MR" : "phần thay đổi mới quá lớn"} nên không dùng chế độ tăng dần`);
+      else if (ws.incremental) emit("review", "info", `Review đầy đủ: ${replied ? "tác giả đã phản hồi, cần xét lại cả góp ý cũ" : !delta ? "bộ tiêu chí đã đổi" : !delta.files.length ? "commit mới không đổi file nào của MR" : "phần thay đổi mới quá lớn"} nên không dùng chế độ tăng dần`);
       const harness = await stage("harness", () => m.harness.load(dir, { changedFiles: files.map((f) => f.path), budgetChars: cfg.contextBudgetChars, extraDocGlobs: fw.repoConfig?.docs }));
       emit("harness", "info", `Nạp ${harness.files.length}/${harness.load.length} file harness (${harness.files.reduce((s, f) => s + f.content.length, 0).toLocaleString("en-US")} ký tự), kho có ${harness.totalFiles} file`);
       const harnessReport = m.harness.coverage({
@@ -138,6 +142,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         sources: [
           { id: "memory", label: "Bộ nhớ repo", chars: notebook.join("\n").length },
           { id: "notes", label: "Ghi chú MR", chars: notes.reduce((s, n) => s + n.text.length, 0) },
+          { id: "discussion", label: "Comment trên MR", chars: discussion.reduce((s, n) => s + n.text.length, 0) },
           { id: "previous", label: "Vòng trước", chars: previousRound ? previousRound.findings.reduce((s, f) => s + f.title.length + 30, 0) : 0 },
         ],
       };
@@ -151,7 +156,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         mr: { iid: mr.iid, title: mr.title, description: mr.description, author: mr.authorUsername, sourceBranch: mr.sourceBranch, targetBranch: mr.targetBranch, webUrl: mr.webUrl },
         rubric: fw.rubric,
         harness: { files: harness.files, tree: harness.tree, discovered: harness.discovered.map((d) => d.path) },
-        stats, mrKind: hintKind, mrKindLocked: kindLocked, mrKindReasons: kindReasons, changedFiles: inc ? inc.files : ws.numstat.map((n) => n.file), ...(inc ? { incremental: { sinceSha: inc.sinceSha, files: inc.files } } : {}), notebook, notes, ...(previousRound?.findings.length ? { previousRound } : {}),
+        stats, mrKind: hintKind, mrKindLocked: kindLocked, mrKindReasons: kindReasons, changedFiles: inc ? inc.files : ws.numstat.map((n) => n.file), ...(inc ? { incremental: { sinceSha: inc.sinceSha, files: inc.files } } : {}), notebook, notes, ...(discussion.length ? { discussion } : {}), ...(previousRound?.findings.length ? { previousRound } : {}),
         onActivity: (a: { kind: "tool" | "ai"; message: string }) => emit("review", a.kind, a.message),
         ...(signal ? { signal } : {}),
       };

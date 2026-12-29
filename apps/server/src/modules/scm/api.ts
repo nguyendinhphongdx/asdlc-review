@@ -1,6 +1,6 @@
 import type { Platform } from "@mrd/contracts";
 import { ModuleError } from "../../kernel/errors.js";
-import type { FileDiff, ConnectionProbe, DiscoverMr, DiscoverProject, GitAuth, ProjectProbe, InlineComment, MrInfo, OpenMrRef, ParsedMrUrl, PlatformClient, ScmEvent, MergeOptions } from "./domain/types.js";
+import type { Discussion, FileDiff, ConnectionProbe, DiscoverMr, DiscoverProject, GitAuth, ProjectProbe, InlineComment, MrInfo, OpenMrRef, ParsedMrUrl, PlatformClient, ScmEvent, MergeOptions } from "./domain/types.js";
 import { parseGitHubWebhook, parseGitLabWebhook, verifyGitHub, verifyGitLab } from "./domain/webhooks.js";
 import { GitHubClient } from "./infra/github.js";
 import { GitLabClient } from "./infra/gitlab.js";
@@ -29,6 +29,8 @@ export interface ScmApi {
   /** Trả false nếu dòng không nằm trong diff (caller gộp vào comment tổng). */
   postInline(mr: MrInfo, comment: InlineComment): Promise<boolean>;
   reply(mr: MrInfo, body: string): Promise<void>;
+  /** Comment (theo luồng) và commit của MR, cũ trước mới sau. */
+  listDiscussion(platform: Platform, projectPath: string, iid: number): Promise<Discussion>;
   /** Merge MR (hành động không hoàn tác; caller phải có xác nhận của người dùng). Lỗi nền tảng (xung đột, pipeline, quyền) được ném ra nguyên văn. */
   mergeMergeRequest(mr: MrInfo, opts?: MergeOptions): Promise<void>;
   /** Đóng MR không merge; caller phải có xác nhận của người dùng. */
@@ -108,6 +110,7 @@ export function createScmModule(deps: ScmDeps): ScmApi {
     upsertSummaryNote: (mr, body, marker) => client(mr.platform).upsertSummaryNote(mr, body, marker),
     postInline: (mr, c) => client(mr.platform).postInline(mr, c),
     reply: (mr, body) => client(mr.platform).reply(mr, body),
+    listDiscussion: (p, path, iid) => client(p).listDiscussion(path, iid),
     mergeMergeRequest: (mr, opts) => client(mr.platform).mergeMergeRequest(mr, opts),
     closeMergeRequest: (mr) => client(mr.platform).closeMergeRequest(mr),
     getDiffs: (platform, projectPath, iid) => client(platform).getDiffs(projectPath, iid),

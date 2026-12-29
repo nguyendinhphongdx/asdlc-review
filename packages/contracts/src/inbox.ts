@@ -24,6 +24,8 @@ export interface InboxItemDto {
   conflicts: boolean;
   /** Số góp ý blocker/critical của lần review ở commit hiện tại. */
   severe: number;
+  /** Số comment của tác giả chưa ai trả lời, viết sau lần review gần nhất. */
+  authorReplies: number;
   updatedAt: string;
   headSha: string;
   bucket: InboxBucket;
@@ -75,3 +77,7 @@ export interface CommentPostDto {
   error: string | null;
   createdAt: string;
 }
+
+/** Một comment trên MR. `fromApp`: do app này đăng; `fromAuthor`: tác giả MR viết. */
+export interface MrNoteDto { id: string; threadId: string; author: string; authorName: string; body: string; createdAt: string; file: string | null; line: number | null; resolved: boolean | null; fromApp: boolean; fromAuthor: boolean }
+export interface MrDiscussionDto { notes: MrNoteDto[]; commits: { sha: string; title: string; author: string; createdAt: string }[] }

@@ -119,6 +119,25 @@ export class GitLabClient implements PlatformClient {
     }));
   }
 
+  async listDiscussion(projectPath: string, iid: number) {
+    type N = { id: number; body: string; system: boolean; created_at: string; author: { username: string; name: string }; position?: { new_path?: string; new_line?: number | null; old_line?: number | null } | null; resolvable?: boolean; resolved?: boolean };
+    const base = `/projects/${this.pid(projectPath)}/merge_requests/${iid}`;
+    const threads: { id: string; notes: N[] }[] = [];
+    for (let page = 1; page <= 5; page++) {
+      const { data } = await this.api<{ id: string; notes: N[] }[]>("GET", `${base}/discussions?per_page=100&page=${page}`);
+      threads.push(...data);
+      if (data.length < 100) break;
+    }
+    const { data: commits } = await this.api<{ id: string; title: string; author_name: string; created_at: string }[]>("GET", `${base}/commits?per_page=100`);
+    return {
+      notes: threads.flatMap((t) => t.notes.filter((n) => !n.system).map((n) => ({
+        id: String(n.id), threadId: t.id, author: n.author.username, authorName: n.author.name, body: n.body, createdAt: new Date(n.created_at),
+        file: n.position?.new_path ?? null, line: n.position?.new_line ?? n.position?.old_line ?? null, resolved: n.resolvable ? Boolean(n.resolved) : null,
+      }))),
+      commits: commits.map((c) => ({ sha: c.id, title: c.title, author: c.author_name, createdAt: new Date(c.created_at) })).reverse(),
+    };
+  }
+
   async upsertSummaryNote(mr: MrInfo, body: string, marker: string) {
     const base = `/projects/${this.pid(mr.projectPath)}/merge_requests/${mr.iid}/notes`;
     const { data: notes } = await this.api<{ id: number; body: string }[]>("GET", `${base}?per_page=100&sort=desc`);
