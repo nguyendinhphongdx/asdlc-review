@@ -143,6 +143,11 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
   };
 
   return {
+    /** Người dùng vừa trả lời trong app: tắt nhãn phản hồi ngay, không đợi lần poll sau. */
+    answered(repoId: string, iid: number): void {
+      const r = replies.get(`${repoId}:${iid}`);
+      if (r) r.count = 0;
+    },
     /** MR vừa đóng trong app: bỏ khỏi danh sách ngay, không đợi lần poll sau. */
     forget(repoId: string, iid: number): void {
       const c = cache.get(repoId);

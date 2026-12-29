@@ -86,7 +86,7 @@ export function ReviewDetailPage() {
   const [squash, setSquash] = useState<boolean | null>(null);
   const mergeOpts = useQuery({ queryKey: ["merge-options", q.data?.mr.id], queryFn: () => getMergeOptions(q.data!.mr.id), enabled: !!q.data, staleTime: 30_000 });
   const flag = useFlagMr();
-  const thread = useDiscussion(q.data?.mr.id);
+  const thread = useDiscussion(q.data ? { repoId: q.data.mr.repositoryId, iid: q.data.mr.iid } : undefined);
   const [closing, setClosing] = useState(false);
   const merge = useMutation({ mutationFn: (mrId: string) => mergeMr(mrId, squash ?? mergeOpts.data?.squash), onSuccess: () => { setConfirmMerge(false); void qc.invalidateQueries({ queryKey: ["run", id] }); void qc.invalidateQueries({ queryKey: ["runs"] }); void qc.invalidateQueries({ queryKey: ["inbox"] }); } });
   const fws = useQuery({ queryKey: ["frameworks"], queryFn: listFrameworks, staleTime: 60_000 });
@@ -194,7 +194,7 @@ export function ReviewDetailPage() {
             {tab === "progress" && <ProgressTab r={r} entries={entries} onOpenLog={openLog} />}
             {tab === "changes" && <FileChanges mrId={r.mr.id} files={r.files ?? []} findings={r.findings} focus={focus} onViewing={setViewFile} onSelect={setSelection} />}
             {tab === "findings" && <Findings findings={r.findings} onFeedback={(fid, v) => fb.mutate({ id: fid, v })} />}
-            {tab === "discussion" && <DiscussionTab mrId={r.mr.id} mrUrl={r.mr.webUrl} reviewedAt={r.createdAt} />}
+            {tab === "discussion" && <DiscussionTab mr={mrKey} mrUrl={r.mr.webUrl} reviewedAt={r.createdAt} />}
             {tab === "context" && <ContextTab r={r} frameworkName={fwName} />}
             {tab === "log" && <LogTab r={r} entries={entries} open={openStage} onOpen={setOpenStage} />}
           </div>

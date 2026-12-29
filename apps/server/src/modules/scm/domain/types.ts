@@ -81,6 +81,7 @@ export interface Discussion { notes: DiscussionNote[]; commits: MrCommit[] }
 
 export interface PlatformClient {
   listDiscussion(projectPath: string, iid: number): Promise<Discussion>;
+  replyThread(mr: MrInfo, threadId: string, body: string): Promise<void>;
   isConfigured(): boolean;
   getMergeRequest(projectPath: string, iid: number): Promise<MrInfo>;
   listOpen(projectPath: string, updatedAfter?: Date): Promise<OpenMrRef[]>;

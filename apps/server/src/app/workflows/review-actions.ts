@@ -3,6 +3,7 @@ import { ModuleError } from "../../kernel/errors.js";
 import type { Modules } from "../modules.js";
 import type { ProgressHub } from "../progress.js";
 import type { RunControl } from "./run-control.js";
+import { toDiscussionDto } from "../discussion.js";
 import { toSnapshot } from "./mappers.js";
 
 /** Hành động do người dùng bấm trên trang review: đăng comment tổng hợp đã sửa, merge MR. */
@@ -44,6 +45,24 @@ export function createReviewActions(m: Modules, log: Logger, control?: RunContro
       const { mr, scm } = await info(mrId);
       const flagged = (await m.reviews.listMrFlags()).some((f) => f.repositoryId === mr.repositoryId && f.iid === mr.iid);
       return { squash: scm.squash ?? false, commits: scm.commits, conflicts: scm.conflicts ?? false, flagged };
+    },
+    /** Comment và commit của một MR, dùng được cả khi MR chưa review lần nào. */
+    async discussion(repositoryId: string, iid: number) {
+      const repo = await m.repos.get(repositoryId);
+      const d = await m.scm.listDiscussion(repo.platform as "gitlab" | "github", repo.fullPath, iid);
+      const author = (await m.reviews.findMr(repo.id, iid))?.authorUsername ?? (await m.scm.getMergeRequest(repo.platform as "gitlab" | "github", repo.fullPath, iid)).authorUsername;
+      return toDiscussionDto(d, author, [m.publisher.summaryMarker, m.publisher.inlineMarker]);
+    },
+    /** Người dùng tự viết comment từ app: trả lời trong luồng, hoặc comment mới khi không có `threadId`. */
+    async reply(repositoryId: string, iid: number, body: string, threadId?: string): Promise<void> {
+      const text = body.trim();
+      if (!text) throw new ModuleError("reviews", "invalid_input", "Chưa có nội dung");
+      const repo = await m.repos.get(repositoryId);
+      const scm = await m.scm.getMergeRequest(repo.platform as "gitlab" | "github", repo.fullPath, iid);
+      await (threadId ? m.scm.replyThread(scm, threadId, text) : m.scm.reply(scm, text));
+      const rec = await m.reviews.findMr(repo.id, iid);
+      if (rec) await m.reviews.recordComment({ mrId: rec.id, source: "manual", url: scm.webUrl, excerpt: text });
+      log.info("người dùng trả lời trên MR", { iid, thread: Boolean(threadId) });
     },
     async flag(repositoryId: string, iid: number, flagged: boolean): Promise<void> {
       await m.repos.get(repositoryId);

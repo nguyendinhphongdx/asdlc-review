@@ -98,6 +98,12 @@ export class GitHubClient implements PlatformClient {
     await this.api("POST", `/repos/${mr.projectPath}/issues/${mr.iid}/comments`, { body });
   }
 
+  /** GitHub chỉ có luồng cho comment trên dòng code (`r<id>`); comment chung thì trả lời bằng comment mới. */
+  async replyThread(mr: MrInfo, threadId: string, body: string) {
+    if (!threadId.startsWith("r")) return this.reply(mr, body);
+    await this.api("POST", `/repos/${mr.projectPath}/pulls/${mr.iid}/comments/${encodeURIComponent(threadId.slice(1))}/replies`, { body });
+  }
+
   async mergeMergeRequest(mr: MrInfo, opts: MergeOptions = {}) {
     await this.api("PUT", `/repos/${mr.projectPath}/pulls/${mr.iid}/merge`, { sha: mr.headSha, ...(opts.squash ? { merge_method: "squash" } : {}) });
   }

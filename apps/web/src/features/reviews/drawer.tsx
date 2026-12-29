@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { fmtDate } from "../../kernel/format.js";
 import { ErrorBox, Loading } from "../../kernel/page.js";
 import { getRun } from "./api.js";
+import { DiscussionTab } from "./discussion.js";
 import { ConflictBadge, FlagButton } from "./mr-actions.js";
 import { MrStepsBar } from "./mr-steps.js";
 import { explain } from "./status-guide.js";
@@ -92,6 +93,10 @@ function Body({ item: i, onReview, reviewing, onSeen, onFlag, onCloseMr }: Omit<
             </section>
           </>
         )}
+        <section aria-label="Thảo luận" className="flex flex-col gap-3">
+          <h3 className="text-[13px] font-semibold">Thảo luận</h3>
+          <DiscussionTab key={`${i.repoId}:${i.iid}`} mr={{ repoId: i.repoId, iid: i.iid }} mrUrl={i.webUrl} reviewedAt={r?.createdAt} />
+        </section>
       </div>
 
       <footer className="flex flex-wrap items-center gap-2 border-t px-5 py-3">

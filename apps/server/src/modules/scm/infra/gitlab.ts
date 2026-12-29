@@ -164,6 +164,10 @@ export class GitLabClient implements PlatformClient {
     await this.api("POST", `/projects/${this.pid(mr.projectPath)}/merge_requests/${mr.iid}/notes`, { body });
   }
 
+  async replyThread(mr: MrInfo, threadId: string, body: string) {
+    await this.api("POST", `/projects/${this.pid(mr.projectPath)}/merge_requests/${mr.iid}/discussions/${encodeURIComponent(threadId)}/notes`, { body });
+  }
+
   async mergeMergeRequest(mr: MrInfo, opts: MergeOptions = {}) {
     // Không truyền `squash` thì GitLab theo thiết lập của MR/dự án.
     await this.api("PUT", `/projects/${this.pid(mr.projectPath)}/merge_requests/${mr.iid}/merge`, { sha: mr.headSha, ...(opts.squash === undefined ? {} : { squash: opts.squash }) });

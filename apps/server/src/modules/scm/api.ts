@@ -29,6 +29,8 @@ export interface ScmApi {
   /** Trả false nếu dòng không nằm trong diff (caller gộp vào comment tổng). */
   postInline(mr: MrInfo, comment: InlineComment): Promise<boolean>;
   reply(mr: MrInfo, body: string): Promise<void>;
+  /** Trả lời trong một luồng comment (`threadId` lấy từ `listDiscussion`). */
+  replyThread(mr: MrInfo, threadId: string, body: string): Promise<void>;
   /** Comment (theo luồng) và commit của MR, cũ trước mới sau. */
   listDiscussion(platform: Platform, projectPath: string, iid: number): Promise<Discussion>;
   /** Merge MR (hành động không hoàn tác; caller phải có xác nhận của người dùng). Lỗi nền tảng (xung đột, pipeline, quyền) được ném ra nguyên văn. */
@@ -110,6 +112,7 @@ export function createScmModule(deps: ScmDeps): ScmApi {
     upsertSummaryNote: (mr, body, marker) => client(mr.platform).upsertSummaryNote(mr, body, marker),
     postInline: (mr, c) => client(mr.platform).postInline(mr, c),
     reply: (mr, body) => client(mr.platform).reply(mr, body),
+    replyThread: (mr, threadId, body) => client(mr.platform).replyThread(mr, threadId, body),
     listDiscussion: (p, path, iid) => client(p).listDiscussion(path, iid),
     mergeMergeRequest: (mr, opts) => client(mr.platform).mergeMergeRequest(mr, opts),
     closeMergeRequest: (mr) => client(mr.platform).closeMergeRequest(mr),

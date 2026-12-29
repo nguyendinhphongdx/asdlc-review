@@ -20,7 +20,8 @@ export const sendChat = (mrId: string, text: string, images: ChatImageDto[] = []
 export const approveLesson = (id: string) => request<LessonDto>(`/api/lessons/${id}/approve`, { method: "POST", json: {} });
 export const rejectLesson = (id: string) => request<LessonDto>(`/api/lessons/${id}/reject`, { method: "POST", json: {} });
 export const deleteLesson = (id: string) => request<void>(`/api/lessons/${id}`, { method: "DELETE" });
-export const getDiscussion = (mrId: string) => request<MrDiscussionDto>(`/api/mrs/${mrId}/discussion`);
+export const getDiscussion = (repoId: string, iid: number) => request<MrDiscussionDto>(`/api/inbox/${repoId}/${iid}/discussion`);
+export const sendReply = (repoId: string, iid: number, body: string, threadId?: string) => request<{ ok: boolean }>(`/api/inbox/${repoId}/${iid}/discussion`, { method: "POST", json: { body, ...(threadId ? { threadId } : {}) } });
 export const listNotes = (mrId: string) => request<NoteDto[]>(`/api/mrs/${mrId}/notes`);
 export const addNote = (mrId: string, text: string) => request<NoteDto>(`/api/mrs/${mrId}/notes`, { method: "POST", json: { text } });
 export const deleteNote = (id: string) => request<void>(`/api/notes/${id}`, { method: "DELETE" });

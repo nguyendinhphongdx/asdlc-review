@@ -1,4 +1,3 @@
-import { toDiscussionDto } from "../discussion.js";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import cors from "@fastify/cors";
@@ -176,13 +175,15 @@ export async function buildServer(c: Container, opts: ServerOptions): Promise<Fa
   app.post<{ Params: { id: string } }>("/api/reviews/:id/cancel", async (req) => w.reviewActions.cancel(req.params.id));
   const MrKey = z.object({ repoId: z.string().min(1), iid: z.coerce.number().int().positive() });
   app.put("/api/inbox/:repoId/:iid/flag", async (req) => { const p = MrKey.parse(req.params); await w.reviewActions.flag(p.repoId, p.iid, z.object({ flagged: z.boolean() }).parse(req.body).flagged); return { ok: true }; });
-  app.post("/api/inbox/:repoId/:iid/close", async (req) => { const p = MrKey.parse(req.params); const r = await w.reviewActions.close(p.repoId, p.iid); c.inbox.forget(p.repoId, p.iid); return r; });
-  app.get<{ Params: { id: string } }>("/api/mrs/:id/discussion", async (req) => {
-    const mr = await m.reviews.getMr(req.params.id);
-    const repo = await m.repos.get(mr.repositoryId);
-    const d = await m.scm.listDiscussion(repo.platform as "gitlab" | "github", repo.fullPath, mr.iid);
-    return toDiscussionDto(d, mr.authorUsername, [m.publisher.summaryMarker, m.publisher.inlineMarker]);
+  app.get("/api/inbox/:repoId/:iid/discussion", async (req) => { const p = MrKey.parse(req.params); return w.reviewActions.discussion(p.repoId, p.iid); });
+  app.post("/api/inbox/:repoId/:iid/discussion", async (req) => {
+    const p = MrKey.parse(req.params);
+    const b = z.object({ body: z.string().trim().min(1).max(20_000), threadId: z.string().regex(/^[a-z0-9]{1,64}$/i).optional() }).parse(req.body);
+    await w.reviewActions.reply(p.repoId, p.iid, b.body, b.threadId);
+    c.inbox.answered(p.repoId, p.iid);
+    return { ok: true };
   });
+  app.post("/api/inbox/:repoId/:iid/close", async (req) => { const p = MrKey.parse(req.params); const r = await w.reviewActions.close(p.repoId, p.iid); c.inbox.forget(p.repoId, p.iid); return r; });
   app.get<{ Params: { id: string } }>("/api/mrs/:id/merge-options", async (req) => w.reviewActions.mergeOptions(req.params.id));
   app.post<{ Params: { id: string } }>("/api/mrs/:id/merge", async (req) => w.reviewActions.merge(req.params.id, z.object({ squash: z.boolean().optional() }).parse(req.body ?? {})));
   app.post<{ Params: { id: string } }>("/api/actions/:id/approve", async (req) => w.agentActions.approve(req.params.id));

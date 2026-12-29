@@ -14,3 +14,17 @@ test("người dùng đăng comment thì được ghi vào nhật ký, kèm trí
   await actions.postComment("run1", "## Cần sửa **trước khi** merge");
   assert.deepEqual(posts, [{ mrId: "m1", runId: "run1", source: "manual", url: "https://gitlab/note/1", excerpt: " Cần sửa trước khi merge" }]);
 });
+
+test("trả lời từ app đi đúng luồng, không có luồng thì thành comment mới", async () => {
+  const sent: string[] = [];
+  const m = {
+    reviews: { findMr: async () => ({ id: "m1" }), recordComment: async () => undefined },
+    repos: { get: async () => ({ id: "r1", platform: "gitlab", fullPath: "g/p" }) },
+    scm: { getMergeRequest: async () => ({ webUrl: "u" }), reply: async (_: unknown, b: string) => void sent.push(`new:${b}`), replyThread: async (_: unknown, t: string, b: string) => void sent.push(`${t}:${b}`) },
+  };
+  const actions = createReviewActions(m as never, { info: () => undefined } as never);
+  await actions.reply("r1", 7, "  đã rõ ", "abc");
+  await actions.reply("r1", 7, "xin giải thích thêm");
+  await assert.rejects(actions.reply("r1", 7, "   "));
+  assert.deepEqual(sent, ["abc:đã rõ", "new:xin giải thích thêm"]);
+});
