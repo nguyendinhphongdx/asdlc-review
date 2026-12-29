@@ -10,7 +10,7 @@ export interface RunActivityEntry {
 export interface DomainEvents {
   "reviews.run.progress": { runId: string; mrId: string; entry: RunActivityEntry };
   /** Run đổi trạng thái/giai đoạn (queued → running → từng stage): UI cập nhật tức thì, không cần đợi poll. */
-  "reviews.run.status": { runId: string; mrId: string; status: "queued" | "running"; stage: string };
+  "reviews.run.status": { runId: string; mrId: string; status: "queued" | "running"; stage: string; trigger?: string };
   "reviews.run.completed": { runId: string; mrId: string; score: number | null; grade: string | null };
   "reviews.run.failed": { runId: string; mrId: string; error: string };
   /** Người dùng đã dừng run. */

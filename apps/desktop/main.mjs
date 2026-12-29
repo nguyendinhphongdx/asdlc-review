@@ -145,6 +145,24 @@ async function flushComments() {
     notify(p.error ? `Đăng comment lỗi: !${p.iid}` : `Đã đăng comment lên !${p.iid}`, `${p.title}\n${p.repo} · @${p.author}${p.score != null ? ` · ${p.score} điểm` : ""}${p.issues ? ` · ${p.issues} vấn đề` : ""}`, p.runId ? `/reviews/${p.runId}` : "/?comments=1");
   }
 }
+/** Lượt review chạy ngầm vừa vào hàng đợi. Gộp như comment để quét cả repo không bắn hàng loạt. */
+let starting = [];
+let startTimer;
+function onRunStatus(ev) {
+  if (ev.status !== "queued" || !ev.trigger || ev.trigger === "manual") return;
+  starting.push(ev.runId);
+  startTimer ??= setTimeout(() => void flushStarted(), 5000);
+}
+async function flushStarted() {
+  const batch = starting; starting = []; startTimer = undefined;
+  if (watching()) return;
+  if (batch.length > 3) return notify(`AI bắt đầu review ${batch.length} MR`, "Mở app để theo dõi", "/");
+  for (const runId of batch) {
+    let r = null;
+    try { r = await (await fetch(`${url}/api/reviews/${encodeURIComponent(runId)}`)).json(); } catch { /* vẫn báo, chỉ thiếu chi tiết */ }
+    notify("AI bắt đầu review", r?.mr ? `!${r.mr.iid} ${r.mr.title}\n@${r.mr.authorUsername}` : "Một merge request", `/reviews/${runId}`);
+  }
+}
 async function onRunDone(kind, runId) {
   if (kind === "completed" && commented.delete(runId)) return;
   if (watching()) return;
@@ -167,6 +185,7 @@ async function listenEvents() {
           const block = buf.slice(0, i); buf = buf.slice(i + 2);
           const ev = /^event: (.+)$/m.exec(block)?.[1];
           const data = /^data: (.+)$/m.exec(block)?.[1];
+          if (ev === "status" && data) { try { onRunStatus(JSON.parse(data)); } catch { /* bỏ qua gói hỏng */ } }
           if (ev === "comment" && data) { try { onComment(JSON.parse(data)); } catch { /* bỏ qua gói hỏng */ } }
           if ((ev === "completed" || ev === "failed") && data) { try { void onRunDone(ev, JSON.parse(data).runId); } catch { /* bỏ qua gói hỏng */ } }
         }

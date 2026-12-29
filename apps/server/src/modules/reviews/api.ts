@@ -97,7 +97,7 @@ export function createReviewsModule(deps: ReviewsDeps): ReviewsApi {
     },
     async queueRun(i) {
       const r = await repo.startRun(i, "queued");
-      deps.events.publish("reviews.run.status", { runId: r.runId, mrId: i.mrId, status: "queued", stage: "queue" });
+      deps.events.publish("reviews.run.status", { runId: r.runId, mrId: i.mrId, status: "queued", stage: "queue", trigger: i.trigger });
       return r;
     },
     async beginRun(runId, provider) {

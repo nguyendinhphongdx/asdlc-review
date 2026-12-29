@@ -3,7 +3,7 @@ import type { RunActivityEntry } from "@mrd/contracts";
 export interface RunStreamHandlers {
   onProgress?: (runId: string, entry: RunActivityEntry) => void;
   /** Run đổi trạng thái/giai đoạn (chờ → chạy → từng bước): cập nhật UI ngay. */
-  onRunStatus?: (s: { runId: string; mrId: string; status: "queued" | "running"; stage: string }) => void;
+  onRunStatus?: (s: { runId: string; mrId: string; status: "queued" | "running"; stage: string; trigger?: string }) => void;
   onDone?: (kind: "completed" | "failed" | "cancelled", runId: string) => void;
   onStatus?: (connected: boolean) => void;
   /** App vừa đăng (hoặc đăng lỗi) một comment lên MR. */
@@ -18,7 +18,7 @@ export function openRunStream(h: RunStreamHandlers, runId?: string): () => void 
   es.onopen = () => h.onStatus?.(true);
   es.onerror = () => h.onStatus?.(false);
   es.addEventListener("progress", (e) => { const d = parse<{ runId: string; entry: RunActivityEntry }>(e as MessageEvent); if (d) h.onProgress?.(d.runId, d.entry); });
-  es.addEventListener("status", (e) => { const d = parse<{ runId: string; mrId: string; status: "queued" | "running"; stage: string }>(e as MessageEvent); if (d) h.onRunStatus?.(d); });
+  es.addEventListener("status", (e) => { const d = parse<Parameters<NonNullable<RunStreamHandlers["onRunStatus"]>>[0]>(e as MessageEvent); if (d) h.onRunStatus?.(d); });
   es.addEventListener("comment", (e) => { const d = parse<{ id: string }>(e as MessageEvent); if (d) h.onComment?.(d); });
   es.addEventListener("completed", (e) => { const d = parse<{ runId: string }>(e as MessageEvent); if (d) h.onDone?.("completed", d.runId); });
   es.addEventListener("failed", (e) => { const d = parse<{ runId: string }>(e as MessageEvent); if (d) h.onDone?.("failed", d.runId); });

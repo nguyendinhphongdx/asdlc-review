@@ -1,13 +1,13 @@
 import type { CommentPostDto, CommentSource } from "@mrd/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, ExternalLink, MessageSquareText, TriangleAlert, X } from "lucide-react";
+import { Bell, ExternalLink, LoaderCircle, MessageSquareText, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { openRunStream } from "../../kernel/stream.js";
-import { getCommentPosts } from "./api.js";
+import { getCommentPosts, getStartedRun } from "./api.js";
 
 const SEEN = "mrd.comments.seenAt";
 const SOURCE: Record<CommentSource, string> = { auto: "Tự đăng", manual: "Bạn đăng", agent: "Bạn duyệt trong chat" };
@@ -43,6 +43,9 @@ function Post({ p, unread, onOpen }: { p: CommentPostDto; unread: boolean; onOpe
   );
 }
 
+interface Started { runId: string; iid: number; title: string; author: string; how: string }
+const HOW: Record<string, string> = { poll: "Tự review", webhook: "Tự review", comment: "Được gọi từ comment", chat: "Bạn yêu cầu trong chat" };
+
 /** Chuông trên thanh đầu trang: nhật ký comment app đã đăng, kèm thông báo nổi khi vừa đăng xong. */
 export function CommentNotifications() {
   const qc = useQueryClient();
@@ -58,7 +61,22 @@ export function CommentNotifications() {
   const posts = q.data ?? [];
   const unread = posts.filter((p) => p.createdAt > seen).length;
 
-  useEffect(() => openRunStream({ onComment: () => void qc.invalidateQueries({ queryKey: ["comment-posts"] }) }), [qc]);
+  const [started, setStarted] = useState<Started[]>([]);
+  useEffect(() => openRunStream({
+    onComment: () => void qc.invalidateQueries({ queryKey: ["comment-posts"] }),
+    // Lượt chạy ngầm mới vào hàng đợi thì báo; người dùng tự bấm Review thì họ đã biết.
+    onRunStatus: (s) => {
+      if (s.status !== "queued" || !s.trigger || s.trigger === "manual") return;
+      void getStartedRun(s.runId)
+        .then((r) => setStarted((l) => [{ runId: s.runId, iid: r.mr.iid, title: r.mr.title, author: r.mr.authorUsername, how: HOW[s.trigger!] ?? "Tự review" }, ...l.filter((x) => x.runId !== s.runId)]))
+        .catch(() => undefined);
+    },
+  }), [qc]);
+  useEffect(() => {
+    if (!started.length) return;
+    const id = setTimeout(() => setStarted([]), 8_000);
+    return () => clearTimeout(id);
+  }, [started]);
 
   // Lần tải đầu chỉ ghi nhớ; những dòng xuất hiện sau đó mới bật thông báo nổi (trừ việc người dùng tự bấm đăng).
   useEffect(() => {
@@ -127,8 +145,29 @@ export function CommentNotifications() {
           </div>
         </SheetContent>
       </Sheet>
+      <div className="fixed bottom-4 right-4 z-50 flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2">
+      {started.length > 0 && !open && (
+        <div role="status" className="rounded-lg border bg-card p-3 text-card-foreground shadow-lg">
+          <div className="flex items-start gap-2">
+            <LoaderCircle className="mt-0.5 size-4 flex-none animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
+            <p className="min-w-0 flex-1 text-sm font-medium">{started.length === 1 ? "AI bắt đầu review" : `AI bắt đầu review ${started.length} MR`}</p>
+            <button type="button" onClick={() => setStarted([])} aria-label="Đóng thông báo" className="rounded text-muted-foreground hover:text-foreground"><X className="size-4" /></button>
+          </div>
+          <ul className="mt-1.5 flex flex-col gap-1 pl-6">
+            {started.slice(0, 3).map((s) => (
+              <li key={s.runId}>
+                <button type="button" onClick={() => { setStarted([]); navigate(`/reviews/${s.runId}`); }} className="block w-full text-left hover:underline">
+                  <span className="block truncate text-[13px]">!{s.iid} {s.title}</span>
+                  <span className="block truncate text-xs text-muted-foreground">@{s.author} · {s.how}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {started.length > 3 && <p className="mt-1 pl-6 text-xs text-muted-foreground">và {started.length - 3} MR nữa</p>}
+        </div>
+      )}
       {toasts.length > 0 && !open && (
-        <div role="status" className="fixed bottom-4 right-4 z-50 w-[min(360px,calc(100vw-2rem))] rounded-lg border bg-card p-3 text-card-foreground shadow-lg">
+        <div role="status" className="rounded-lg border bg-card p-3 text-card-foreground shadow-lg">
           <div className="flex items-start gap-2">
             {toasts.some((p) => p.error) ? <TriangleAlert className="mt-0.5 size-4 flex-none text-danger-fg" aria-hidden="true" /> : <MessageSquareText className="mt-0.5 size-4 flex-none text-primary" aria-hidden="true" />}
             <p className="min-w-0 flex-1 text-sm font-medium">
@@ -149,6 +188,7 @@ export function CommentNotifications() {
           <button type="button" onClick={show} className="ml-6 mt-2 text-xs font-medium text-primary hover:underline">{toasts.length > 3 ? `Xem tất cả (+${toasts.length - 3} nữa)` : "Xem tất cả"}</button>
         </div>
       )}
+      </div>
     </>
   );
 }
