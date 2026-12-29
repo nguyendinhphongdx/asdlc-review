@@ -72,6 +72,7 @@ describe("workflow review end-to-end (git thật, DB thật, AI giả)", () => {
           dispose: async () => void calls.push("dispose"),
         };
       },
+      answerThreads: async () => ({ replies: [], usage: { provider: "claude-cli", model: "fake", costUsd: 0, durationMs: 1 } }),
       understand: async () => ({ text: "thiết kế hiện tại", usage: { provider: "claude-cli", model: "fake", costUsd: 0.01, durationMs: 1 } }),
       assessDesign: async () => ({ design: { verdict: "accept", summary: "ổn", concerns: [], focus: [], splitSuggestion: "" }, usage: { provider: "claude-cli", model: "fake", costUsd: 0.01, durationMs: 1 } }),
       review: async (req) => {

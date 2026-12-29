@@ -1,6 +1,8 @@
 import { authorRepliedSince, readForReview } from "../discussion.js";
 import { checkMrDescription, descriptionFindings } from "./mr-description.js";
 import { verifyEvidence } from "./evidence.js";
+import { publishReview } from "./publish-review.js";
+import { answerPending } from "./thread-replies.js";
 import { canBuildOn, carryOverFindings, mergeChecks } from "./incremental.js";
 import { designFindings, reviewByAreas, type AreaFlowResult } from "./review-areas.js";
 import { viewFor, type AreaReportDto, type Finding, type ReviewJobData, type ReviewReport } from "@mrd/contracts";
@@ -108,7 +110,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       emit("framework", "info", `Dùng framework ${fw.rubric.name} v${fw.rubric.version}${fw.repoConfig ? " + .asdlc.yml của repo" : ""}${fw.repoConfigError ? " (.asdlc.yml lỗi nên bị bỏ qua)" : ""}`);
       // Review tăng dần: lần trước đã review tới `previous.headSha` (là tổ tiên của head hiện tại) → chỉ đọc commit mới.
       // Đọc comment ngay trước khi review: lời giải thích đẩy lên sau commit vẫn được tính.
-      const discussion = await readForReview(m, mr, (level, msg) => emit("review", level, msg));
+      const { list: discussion, pending } = await readForReview(m, mr, (level, msg) => emit("review", level, msg));
       const replied = !!previous && authorRepliedSince(discussion, new Date(previous.createdAt));
       const delta = ws.incremental && !replied && canBuildOn(previous, fw.rubric, mr.headSha) ? ws.incremental : undefined;
       const inc = delta && delta.files.length > 0 && delta.files.length <= 40 && !delta.omittedFiles.length && delta.diff.length <= cfg.diffBudgetChars / 2 ? delta : undefined;
@@ -209,8 +211,20 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       const dropped = [...main.dropped, ...byArea.dropped];
       if (dropped.length) emit("review", "warn", `Bỏ ${dropped.length} finding vì không tìm thấy dẫn chứng trong code: ${dropped.slice(0, 5).map((d) => `${d.title} (${d.file})`).join("; ")}`);
       const aiFindings = main.findings;
-      const findings: Finding[] = [...analysis.findings, ...descriptionFindings(mrDescription, fw.rubric.mrDescription, fw.rubric.categories[0]?.id ?? "scope"), ...(f ? [...byArea.findings, ...designFindings(f.design, fw.rubric, [...analysis.findings, ...byArea.findings, ...aiFindings])] : []), ...carried, ...aiFindings];
+      let findings: Finding[] = [...analysis.findings, ...descriptionFindings(mrDescription, fw.rubric.mrDescription, fw.rubric.categories[0]?.id ?? "scope"), ...(f ? [...byArea.findings, ...designFindings(f.design, fw.rubric, [...analysis.findings, ...byArea.findings, ...aiFindings])] : []), ...carried, ...aiFindings];
+      // Tác giả đã phản hồi trong luồng: đọc, đối chiếu code và soạn câu trả lời. Đã đạt ngưỡng thì dừng, không đôi co thêm.
+      const publishComments = repo.publishComments ?? fw.rubric.publish.comments;
+      const answered = await answerPending({
+        m, pending: publishComments ? pending : [], findings, rubric: fw.rubric, changedLines: analysis.changedLines, signal, emit: (level, msg) => emit("review", level, msg),
+        request: { provider, model, workdir: dir, maxBudgetUsd: settings.maxBudgetUsd, language: fw.rubric.language, mr: { title: mr.title }, onActivity: (a) => emit("review", a.kind, `[trả lời] ${a.message}`) },
+      });
+      findings = answered.findings;
+      if (answered.usage) {
+        record("review", "Trả lời comment", answered.usage);
+        ai.usage = { ...ai.usage, costUsd: (ai.usage.costUsd ?? 0) + (answered.usage.costUsd ?? 0) };
+      }
       const score = await stage("score", () => m.scoring.score({ rubric: fw.rubric, findings, changedLines: analysis.changedLines }));
+      const passed = score.total >= (await m.settings.get("passScore"));
       const scored = findings.map((f, i) => ({ ...f, deduction: score.deductions[i] ?? 0 }));
 
       const cited = new Set(ai.review.harnessUsed);
@@ -243,30 +257,17 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       };
 
       emit("score", "info", `Điểm ${score.total} · hạng ${score.grade} · ${score.verdict}${score.gates.length ? ` · cổng: ${score.gates.map((g) => g.id).join(", ")}` : ""}`);
-      const publishComments = repo.publishComments ?? fw.rubric.publish.comments;
       let commentUrl: string | undefined;
       let inlineCount = 0;
       let publishError: string | null = null;
-      if (publishComments) {
+      if (publishComments) { // đã tắt thì chỉ giữ bản nháp trong app
         await stage("publish", async () => {
-          try {
-            commentUrl = await m.scm.upsertSummaryNote(mr, m.publisher.renderSummary(report), m.publisher.summaryMarker);
-            // Không đăng lại inline cho vấn đề đã nêu ở lần review trước.
-            const seen = new Set((previous?.findings ?? []).map((f) => `${f.file}|${f.ruleId}|${f.title.toLowerCase()}`));
-            const drafts = m.publisher.renderInline(report, { minSeverity: fw.rubric.publish.inlineMinSeverity, max: fw.rubric.publish.maxInline });
-            for (const d of drafts) {
-              const f = scored.find((x) => x.file === d.file && x.lineStart === d.line && x.ruleId === d.ruleId);
-              if (f && seen.has(`${f.file}|${f.ruleId}|${f.title.toLowerCase()}`)) continue;
-              if (await m.scm.postInline(mr, d)) inlineCount++;
-            }
-          } catch (err) {
-            publishError = String((err as Error)?.message ?? err);
-            rlog.warn("đăng comment lỗi (kết quả vẫn được lưu)", { err: String(err).slice(0, 300) });
-          }
+          const out = await publishReview({ m, mr, report, rubric: fw.rubric, findings: scored, previous: previous?.findings ?? [], pending, replies: passed ? [] : answered.replies, botMention: cfg.botMention });
+          ({ commentUrl, inlineCount, error: publishError } = out);
+          if (out.error) rlog.warn("đăng comment lỗi (kết quả vẫn được lưu)", { err: out.error.slice(0, 300) });
         });
         await m.reviews.recordComment({ mrId: rec.id, runId, source: "auto", url: commentUrl, inlineCount, excerpt: ai.review.summary, error: publishError });
       }
-
       if (!publishComments) emit("publish", "info", "Không tự đăng comment lên MR (đã tắt ở repo hoặc framework); sửa bản nháp bên dưới rồi bấm Đăng nếu muốn");
       emit("publish", "done", "Hoàn tất review");
       await m.reviews.completeRun(runId, {

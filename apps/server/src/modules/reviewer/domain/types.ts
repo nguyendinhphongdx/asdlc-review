@@ -126,6 +126,16 @@ export interface DesignRequest {
   signal?: AbortSignal;
 }
 
+/** Trả lời người đã phản hồi trong các luồng góp ý của app. */
+export interface ThreadRepliesRequest {
+  provider: ProviderId; model?: string; workdir: string; maxBudgetUsd?: number; language: string;
+  mr: { title: string };
+  threads: { id: string; file: string; line: number | null; code: string; stillReported: boolean; comments: { author: string; isApp: boolean; text: string }[] }[];
+  onActivity?: (a: ActivityEvent) => void;
+  signal?: AbortSignal;
+}
+export interface ThreadReply { id: string; stance: "fixed" | "accept" | "keep"; text: string }
+
 export interface RunResult { text: string; model: string; costUsd: number | null; tokens?: TokenUsage }
 
 /**

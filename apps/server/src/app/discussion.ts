@@ -1,6 +1,7 @@
 import type { MrDiscussionDto, MrNoteDto } from "@mrd/contracts";
 import type { Discussion, MrInfo } from "../modules/scm/index.js";
 import type { Modules } from "./modules.js";
+import { pendingThreads } from "./workflows/thread-replies.js";
 
 /** Ghép thông tin "ai viết": comment của app nhận ra bằng marker ẩn (token dùng chung với người nên không dựa vào tên). */
 export function toDiscussionDto(d: Discussion, mrAuthor: string, markers: string[]): MrDiscussionDto {
@@ -40,12 +41,13 @@ export function discussionForReview(notes: MrNoteDto[]): { author: string; text:
 export async function readForReview(m: Modules, mr: MrInfo, emit: (level: "info" | "warn", message: string) => void) {
   try {
     const d = await m.scm.listDiscussion(mr.platform, mr.projectPath, mr.iid);
-    const list = discussionForReview(toDiscussionDto(d, mr.authorUsername, [m.publisher.summaryMarker, m.publisher.inlineMarker]).notes);
+    const { notes } = toDiscussionDto(d, mr.authorUsername, [m.publisher.summaryMarker, m.publisher.inlineMarker]);
+    const list = discussionForReview(notes);
     if (list.length) emit("info", `Đọc ${list.length} comment của người trên MR`);
-    return list;
+    return { list, pending: pendingThreads(notes) };
   } catch (err) {
     emit("warn", `Không đọc được comment trên MR, review tiếp mà không có chúng (${String(err).slice(0, 120)})`);
-    return [];
+    return { list: [], pending: [] };
   }
 }
 

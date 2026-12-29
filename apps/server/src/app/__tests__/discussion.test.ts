@@ -1,3 +1,4 @@
+import { answerPending, pendingThreads, safeReply, sameSpot } from "../workflows/thread-replies.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { authorRepliedSince, discussionForReview, toDiscussionDto, unansweredByAuthor } from "../discussion.js";
@@ -25,4 +26,38 @@ test("tác giả phản hồi sau lần review trước thì phải xét lại g
   const list = discussionForReview(dto.notes);
   assert.equal(authorRepliedSince(list, at(6)), true);
   assert.equal(authorRepliedSince(list, at(10)), false);
+});
+
+test("chỉ luồng góp ý của app mà người nói sau cùng mới chờ trả lời", () => {
+  const n = (threadId: string, fromApp: boolean, createdAt: string, o: object = {}) => ({ id: `${threadId}-${createdAt}`, threadId, author: "a", authorName: "a", body: "**Lỗi X**", createdAt, file: "a.ts", line: 10, resolved: false, fromApp, fromAuthor: !fromApp, ...o });
+  const pending = pendingThreads([n("cho", true, "1"), n("cho", false, "2"), n("dadap", true, "1"), n("dadap", false, "2"), n("dadap", true, "3"), n("dong", true, "1", { resolved: true }), n("dong", false, "2"), n("nguoi", false, "1")]);
+  assert.deepEqual(pending.map((t) => t.id), ["cho"]);
+  assert.ok(sameSpot({ file: "a.ts", lineStart: 13, title: "khác" }, pending[0]!));
+  assert.ok(!sameSpot({ file: "a.ts", lineStart: 40, title: "khác" }, pending[0]!));
+});
+
+test("câu trả lời của AI không chạy được lệnh nhanh GitLab hay gọi lại bot", () => {
+  const out = safeReply("Đồng ý.\n/merge\n> /approve\n@asdlc review", "@asdlc", "<!-- m -->");
+  assert.ok(!/^\/(merge|approve)/m.test(out));
+  assert.ok(!out.includes("@asdlc"));
+  assert.ok(out.endsWith("<!-- m -->"));
+});
+
+test("phản hồi được nhận thì bỏ finding; đã đạt ngưỡng thì không gọi AI trả lời", async () => {
+  const note = (fromApp: boolean, createdAt: string) => ({ id: createdAt, threadId: "t", author: "a", authorName: "a", body: "**Lỗi X**", createdAt, file: "a.ts", line: 10, resolved: false, fromApp, fromAuthor: !fromApp });
+  const pending = pendingThreads([note(true, "1"), note(false, "2")]);
+  const findings = [{ source: "ai", file: "a.ts", lineStart: 10, title: "Lỗi X" }, { source: "ai", file: "b.ts", lineStart: 1, title: "Khác" }];
+  let called = 0;
+  const run = (score: number) => answerPending({
+    m: { settings: { get: async () => 70 }, scoring: { score: () => ({ total: score }) }, reviewer: { answerThreads: async () => (called++, { replies: [{ id: "t", stance: "accept" as const, text: "ok" }], usage: {} }) } } as never,
+    pending, findings: findings as never, rubric: {} as never, changedLines: 1, signal: undefined, emit: () => undefined,
+    request: { provider: "x", workdir: ".", language: "vi", mr: { title: "t" } },
+  });
+  const below = await run(50);
+  assert.equal(below.replies.length, 1);
+  assert.deepEqual(below.findings.map((f) => f.title), ["Khác"]);
+  const passed = await run(80);
+  assert.equal(passed.replies.length, 0);
+  assert.equal(passed.findings.length, 2);
+  assert.equal(called, 1);
 });

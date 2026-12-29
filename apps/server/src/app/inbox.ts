@@ -4,6 +4,7 @@ import type { DiscoverMr } from "../modules/scm/index.js";
 import type { Modules } from "./modules.js";
 import { toDiscussionDto, unansweredByAuthor } from "./discussion.js";
 import { triage } from "./inbox-triage.js";
+import { pendingThreads } from "./workflows/thread-replies.js";
 import { toSnapshot } from "./workflows/mappers.js";
 import { syncAvatars } from "./workflows/sync-avatars.js";
 import { matchesBranch, type RequestReview } from "./workflows/request-review.js";
@@ -27,7 +28,7 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
   /** MR đang đợi yên trước khi tự review: đợi từ khi nào và dự kiến chạy lúc nào. */
   const waiting = new Map<string, { head: string; since: number; until: number }>();
   /** Số phản hồi chưa trả lời, tính lại chỉ khi MR có cập nhật hoặc có lần review mới. */
-  const replies = new Map<string, { stamp: string; count: number }>();
+  const replies = new Map<string, { stamp: string; count: number; pending: boolean }>();
 
   /**
    * Tác giả hay push rồi mới viết giải thích: đợi MR yên đủ `quietMin` phút mới review.
@@ -52,10 +53,18 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
     if (replies.get(key)?.stamp === stamp) return;
     try {
       const d = toDiscussionDto(await m.scm.listDiscussion(platform, repoPath, mr.iid), mr.authorUsername, [m.publisher.summaryMarker, m.publisher.inlineMarker]);
-      replies.set(key, { stamp, count: unansweredByAuthor(d.notes, new Date(last.createdAt).toISOString()) });
+      const since = new Date(last.createdAt).toISOString();
+      replies.set(key, { stamp, count: unansweredByAuthor(d.notes, since), pending: pendingThreads(d.notes).some((t) => t.latest > since) });
     } catch (err) {
       log.warn("poll: không đọc được comment MR", { repo: repoPath, iid: mr.iid, err: String(err).slice(0, 200) });
     }
+  };
+
+  /** Tác giả trả lời góp ý mà không push gì: nếu MR chưa đạt ngưỡng thì review lại để đáp. */
+  const awaitsAnswer = async (key: string, headSha: string, mrId: string) => {
+    if (!replies.get(key)?.pending) return false;
+    const last = (await m.reviews.listRuns({ mrId, status: "succeeded", limit: 1 })).items[0];
+    return !!last && last.headSha === headSha && last.score != null && last.score < (await m.settings.get("passScore"));
   };
 
   /**
@@ -94,8 +103,10 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
           for (const mr of mrs) {
             const rec = await m.reviews.findMr(repo.id, mr.iid);
             // Commit này đã có lần chạy thì không có gì phải đợi.
-            if (!(rec && (await m.reviews.latestRunByHead(rec.id, mr.headSha))) && !mr.draft && !settled(`${repo.id}:${mr.iid}`, mr, quietMin)) continue;
-            const r = await requestReview({ platform, projectPath: repo.fullPath, iid: mr.iid, trigger: "poll", knownHeadSha: mr.headSha });
+            const key = `${repo.id}:${mr.iid}`;
+            const answer = !!rec && repo.publishComments !== false && (await awaitsAnswer(key, mr.headSha, rec.id));
+            if ((answer || !(rec && (await m.reviews.latestRunByHead(rec.id, mr.headSha)))) && !mr.draft && !settled(key, mr, quietMin)) continue;
+            const r = await requestReview({ platform, projectPath: repo.fullPath, iid: mr.iid, trigger: "poll", knownHeadSha: mr.headSha, ...(answer ? { force: true } : {}) });
             if (r.status === "queued") queued++;
           }
         }

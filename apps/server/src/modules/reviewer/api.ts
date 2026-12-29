@@ -5,11 +5,12 @@ import { AiBlockSchema, viewFor, type DesignReviewDto, type ProviderCheckDto, ty
 import { ModuleError } from "../../kernel/errors.js";
 import type { Logger } from "../../kernel/logger.js";
 import { buildBlocks } from "./domain/blocks.js";
+import { REPLIES_JSON_SCHEMA, buildRepliesPrompt, parseRepliesText } from "./domain/replies.js";
 import { classifyMr, resolveKind, type ChangedFile, type MrKindResult } from "./domain/mr-kind.js";
 import { buildDesignPrompt, buildUnderstandPrompt } from "./domain/design-prompt.js";
 import { AREA_OVERRIDE, buildSharedContext, buildSystemPrompt, buildTaskPrompt, buildUserPrompt } from "./domain/prompt.js";
 import { DESIGN_JSON_SCHEMA, UNDERSTAND_JSON_SCHEMA, normalizeReview, parseDesignText, parseReviewLenient, parseUnderstandText } from "./domain/schema.js";
-import type { ChatImage, ChatStep, ChatTools, DesignRequest, Provider, ProviderId, ReviewRequest, ReviewResponse, ReviewUsage, RunResult, SharedReview, UnderstandRequest } from "./domain/types.js";
+import type { ChatImage, ChatStep, ChatTools, DesignRequest, Provider, ProviderId, ReviewRequest, ReviewResponse, ReviewUsage, RunResult, SharedReview, ThreadRepliesRequest, ThreadReply, UnderstandRequest } from "./domain/types.js";
 import { claudeCliProvider } from "./infra/claude-cli.js";
 import { codexCliProvider } from "./infra/codex-cli.js";
 import { geminiApiDescriptor, geminiApiProvider } from "./infra/gemini-api.js";
@@ -38,6 +39,8 @@ export interface ReviewerApi {
   openShared(req: Omit<ReviewRequest, "diff" | "omittedFiles" | "staticFindings">): Promise<SharedReview | null>;
   /** T2: mô tả thiết kế hiện tại của một khu vực (đọc code, không đánh giá MR). */
   understand(req: UnderstandRequest): Promise<{ text: string; usage: ReviewUsage }>;
+  /** Đọc phản hồi của người trong từng luồng, đối chiếu code rồi soạn câu trả lời. */
+  answerThreads(req: ThreadRepliesRequest): Promise<{ replies: ThreadReply[]; usage: ReviewUsage }>;
   /** T3: đánh giá thiết kế của cả MR trên bản đồ khu vực. */
   assessDesign(req: DesignRequest): Promise<{ design: DesignReviewDto; usage: ReviewUsage }>;
   /** Bước T0: gắn nhãn loại MR từ file đổi và tiêu đề (tất định, không gọi AI). */
@@ -151,6 +154,11 @@ export function createReviewerModule(deps: ReviewerDeps): ReviewerApi {
     async understand(req) {
       const r = await structured(req, buildUnderstandPrompt(req), UNDERSTAND_JSON_SCHEMA, (t) => parseUnderstandText(t).text.slice(0, 4000));
       return { text: r.value, usage: r.usage };
+    },
+    async answerThreads(req) {
+      const r = await structured(req, buildRepliesPrompt(req), REPLIES_JSON_SCHEMA, parseRepliesText);
+      const known = new Set(req.threads.map((t) => t.id));
+      return { replies: r.value.replies.filter((x) => known.delete(x.id)), usage: r.usage };
     },
     async assessDesign(req) {
       const r = await structured(req, buildDesignPrompt(req), DESIGN_JSON_SCHEMA, parseDesignText);

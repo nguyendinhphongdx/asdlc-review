@@ -9,7 +9,7 @@ const MAX_BYTES = 1_000_000;
  * Đọc file trong checkout. `rel` do AI trả nên không tin được: chỉ nhận file thường nằm thật sự trong `dir`
  * (chặn `../`, đường dẫn tuyệt đối và symlink trỏ ra ngoài), vì nội dung sẽ được đăng lên MR.
  */
-async function readInside(dir: string, rel: string): Promise<string | null> {
+export async function readInside(dir: string, rel: string): Promise<string | null> {
   try {
     const root = await realpath(dir);
     const full = path.resolve(root, rel);

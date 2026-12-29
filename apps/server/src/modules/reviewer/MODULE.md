@@ -48,3 +48,5 @@ Mỗi provider khai báo một `ProviderDescriptor` cạnh bản cài đặt (`i
 
 **Chat bằng Codex CLI** (`ask` trong `infra/codex-cli.ts`): `codex exec --json` chỉ-đọc, `approval_policy="never"`, bỏ `~/.codex/config.toml` (`--ignore-user-config`) để plugin/MCP riêng của người dùng không lọt vào chat. Tool của app gắn bằng `-c mcp_servers.<tên>.url=…` kèm `default_tools_approval_mode="approve"` (thiếu cờ này mọi lần gọi tool bị từ chối vì exec không hỏi được). Ảnh truyền bằng `-i`. Luồng sự kiện đọc ở `domain/codex-events.ts`; Codex không báo chi phí nên `costUsd` là null, token lấy từ `turn.completed`.
 Thêm provider mới = viết `infra/<tên>.ts` (provider + descriptor) và thêm một dòng vào `registry` ở `api.ts`. Cài đặt (`providerModels`, `aiRoles`), ô nhập khoá (`/api/ai-keys/:keyId`) và giao diện chọn provider/model tự có, không cần thêm khoá cài đặt hay sửa web.
+
+- `answerThreads`: trả lời người đã phản hồi trong luồng góp ý (`fixed` / `accept` / `keep`), kèm đoạn code hiện tại.
