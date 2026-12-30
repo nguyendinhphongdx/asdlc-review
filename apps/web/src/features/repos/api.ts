@@ -15,6 +15,8 @@ export const previewConfig = (yaml: string, frameworkId?: string) => request<Con
 export const getSettings = () => request<SettingsDto>("/api/settings");
 export const discoverProjects = (q: string) => request<DiscoverProjectDto[]>(`/api/discover/projects${qs({ q })}`);
 
+export const listRules = (repoId: string) => request<import("@mrd/contracts").RepoRuleFileDto[]>(`/api/repos/${repoId}/rules`);
+export const setRule = (repoId: string, key: string, enabled: boolean) => request<unknown>(`/api/repos/${repoId}/rules`, { method: "PUT", json: { key, enabled } });
 export const listMemory = (repoId: string) => request<import("@mrd/contracts").LessonDto[]>(`/api/repos/${repoId}/memory`);
 export const addMemory = (repoId: string, b: { text: string; kind: import("@mrd/contracts").LessonKind; paths: string }) => request<import("@mrd/contracts").LessonDto | null>(`/api/repos/${repoId}/lessons`, { method: "POST", json: b });
 export const updateMemory = (id: string, b: { text?: string; kind?: import("@mrd/contracts").LessonKind; paths?: string }) => request<import("@mrd/contracts").LessonDto>(`/api/lessons/${id}`, { method: "PUT", json: b });

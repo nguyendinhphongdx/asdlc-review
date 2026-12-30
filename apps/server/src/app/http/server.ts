@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { listRepoRules } from "../workflows/repo-rules.js";
 import path from "node:path";
 import cors from "@fastify/cors";
 import fastifyStatic from "@fastify/static";
@@ -189,6 +190,12 @@ export async function buildServer(c: Container, opts: ServerOptions): Promise<Fa
   app.post<{ Params: { id: string } }>("/api/actions/:id/approve", async (req) => w.agentActions.approve(req.params.id));
   app.post<{ Params: { id: string } }>("/api/actions/:id/dismiss", async (req) => w.agentActions.dismiss(req.params.id));
   c.agentTools.register(app);
+  app.get<{ Params: { id: string } }>("/api/repos/:id/rules", async (req) => listRepoRules(m, req.params.id));
+  app.put<{ Params: { id: string } }>("/api/repos/:id/rules", async (req) => {
+    const b = z.object({ key: z.string().regex(/^[a-f0-9]{8}$/), enabled: z.boolean() }).parse(req.body);
+    await m.harness.rules.setEnabled(req.params.id, b.key, b.enabled);
+    return { ok: true };
+  });
   app.get<{ Params: { id: string } }>("/api/repos/:id/lessons", async (req) => m.agent.listLessons(req.params.id));
   app.post<{ Params: { id: string } }>("/api/lessons/:id/approve", async (req) => m.agent.setLessonStatus(req.params.id, "active"));
   app.post<{ Params: { id: string } }>("/api/lessons/:id/reject", async (req) => m.agent.setLessonStatus(req.params.id, "rejected"));

@@ -5,12 +5,13 @@ import { AiBlockSchema, viewFor, type DesignReviewDto, type ProviderCheckDto, ty
 import { ModuleError } from "../../kernel/errors.js";
 import type { Logger } from "../../kernel/logger.js";
 import { buildBlocks } from "./domain/blocks.js";
+import { RULES_JSON_SCHEMA, buildExtractPrompt, parseRulesText } from "./domain/rules-prompt.js";
 import { REPLIES_JSON_SCHEMA, buildRepliesPrompt, parseRepliesText } from "./domain/replies.js";
 import { classifyMr, resolveKind, type ChangedFile, type MrKindResult } from "./domain/mr-kind.js";
 import { buildDesignPrompt, buildUnderstandPrompt } from "./domain/design-prompt.js";
 import { AREA_OVERRIDE, buildSharedContext, buildSystemPrompt, buildTaskPrompt, buildUserPrompt } from "./domain/prompt.js";
 import { DESIGN_JSON_SCHEMA, UNDERSTAND_JSON_SCHEMA, normalizeReview, parseDesignText, parseReviewLenient, parseUnderstandText } from "./domain/schema.js";
-import type { ChatImage, ChatStep, ChatTools, DesignRequest, Provider, ProviderId, ReviewRequest, ReviewResponse, ReviewUsage, RunResult, SharedReview, ThreadRepliesRequest, ThreadReply, UnderstandRequest } from "./domain/types.js";
+import type { ChatImage, ChatStep, ChatTools, DesignRequest, Provider, ProviderId, ReviewRequest, ReviewResponse, ReviewUsage, RunResult, SharedReview, ExtractRulesRequest, ExtractedRule, ThreadRepliesRequest, ThreadReply, UnderstandRequest } from "./domain/types.js";
 import { claudeCliProvider } from "./infra/claude-cli.js";
 import { codexCliProvider } from "./infra/codex-cli.js";
 import { geminiApiDescriptor, geminiApiProvider } from "./infra/gemini-api.js";
@@ -39,6 +40,8 @@ export interface ReviewerApi {
   openShared(req: Omit<ReviewRequest, "diff" | "omittedFiles" | "staticFindings">): Promise<SharedReview | null>;
   /** T2: mô tả thiết kế hiện tại của một khu vực (đọc code, không đánh giá MR). */
   understand(req: UnderstandRequest): Promise<{ text: string; usage: ReviewUsage }>;
+  /** Rút luật kiểm tra được từ các file hướng dẫn. */
+  extractRules(req: ExtractRulesRequest): Promise<{ rules: ExtractedRule[]; usage: ReviewUsage }>;
   /** Đọc phản hồi của người trong từng luồng, đối chiếu code rồi soạn câu trả lời. */
   answerThreads(req: ThreadRepliesRequest): Promise<{ replies: ThreadReply[]; usage: ReviewUsage }>;
   /** T3: đánh giá thiết kế của cả MR trên bản đồ khu vực. */
@@ -99,7 +102,7 @@ export function createReviewerModule(deps: ReviewerDeps): ReviewerApi {
           deps.logger?.warn("bỏ mục sai định dạng trong phản hồi AI", { dropped: lenient.dropped });
           req.onActivity?.({ kind: "ai", message: `Bỏ ${lenient.dropped} mục sai định dạng trong phản hồi của AI (phần còn lại vẫn dùng)` });
         }
-        const review = normalizeReview(lenient.review, req.rubric);
+        const review = normalizeReview(lenient.review, req.rubric, req.repoRules?.map((r) => r.id));
         const resolved = req.mrKind && !req.focus ? resolveKind({ kind: req.mrKind, reasons: req.mrKindReasons ?? [], locked: req.mrKindLocked ?? true }, review.mrKind) : null;
         const blocks = req.mrKind && resolved && !req.focus ? buildBlocks(review.blocks, viewFor(resolved.kind, req.rubric.overview?.views), [...(req.changedFiles ?? []), ...req.harness.tree.split("\n").map((l) => l.trim())]) : [];
         return { review, blocks, blocksRaw: review.blocks.length, ...(resolved ? { mrKind: resolved.kind, mrKindChanged: resolved.changed, mrKindReason: review.mrKindReason?.slice(0, 200) } : {}), usage: { provider: provider.descriptor.id, model: out.model, costUsd: out.costUsd, ...(out.tokens ? { tokens: out.tokens } : {}), durationMs: Date.now() - started } };
@@ -154,6 +157,11 @@ export function createReviewerModule(deps: ReviewerDeps): ReviewerApi {
     async understand(req) {
       const r = await structured(req, buildUnderstandPrompt(req), UNDERSTAND_JSON_SCHEMA, (t) => parseUnderstandText(t).text.slice(0, 4000));
       return { text: r.value, usage: r.usage };
+    },
+    async extractRules(req) {
+      const r = await structured(req, buildExtractPrompt(req), RULES_JSON_SCHEMA, parseRulesText);
+      const known = new Set(req.files.map((f) => f.path));
+      return { rules: r.value.rules.filter((x) => known.has(x.file)), usage: r.usage };
     },
     async answerThreads(req) {
       const r = await structured(req, buildRepliesPrompt(req), REPLIES_JSON_SCHEMA, parseRepliesText);

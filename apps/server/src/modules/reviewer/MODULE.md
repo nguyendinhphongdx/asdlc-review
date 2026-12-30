@@ -50,3 +50,4 @@ Mỗi provider khai báo một `ProviderDescriptor` cạnh bản cài đặt (`i
 Thêm provider mới = viết `infra/<tên>.ts` (provider + descriptor) và thêm một dòng vào `registry` ở `api.ts`. Cài đặt (`providerModels`, `aiRoles`), ô nhập khoá (`/api/ai-keys/:keyId`) và giao diện chọn provider/model tự có, không cần thêm khoá cài đặt hay sửa web.
 
 - `answerThreads`: trả lời người đã phản hồi trong luồng góp ý (`fixed` / `accept` / `keep`), kèm đoạn code hiện tại.
+- `extractRules`: rút luật kiểm tra được từ file hướng dẫn; `review` nhận `repoRules` và đòi một mục checklist cho từng luật.

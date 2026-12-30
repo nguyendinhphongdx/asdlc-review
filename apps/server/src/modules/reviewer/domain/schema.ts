@@ -131,7 +131,8 @@ export function parseReviewLenient(text: string): LenientReview {
 }
 
 /** Chuẩn hoá: ruleId không có trong rubric → bỏ; category suy từ rubric; kẹp confidence. */
-export function normalizeReview(review: RawReview, rubric: Rubric): RawReview {
+export function normalizeReview(review: RawReview, rubric: Rubric, repoRuleIds: string[] = []): RawReview {
+  const repo = new Set(repoRuleIds);
   const ruleCat = new Map<string, string>();
   for (const c of rubric.categories) for (const r of c.criteria) ruleCat.set(r.id, c.id);
   const cats = new Set(rubric.categories.map((c) => c.id));
@@ -139,10 +140,10 @@ export function normalizeReview(review: RawReview, rubric: Rubric): RawReview {
   return {
     ...review,
     overview: review.overview.filter((o) => wanted.has(o.id)),
-    checks: review.checks.filter((c) => ruleCat.has(c.ruleId)),
+    checks: review.checks.filter((c) => ruleCat.has(c.ruleId) || repo.has(c.ruleId)),
     findings: review.findings.map((f) => {
-      const ruleId = f.ruleId && ruleCat.has(f.ruleId) ? f.ruleId : null;
-      const category = ruleId ? ruleCat.get(ruleId)! : cats.has(f.category) ? f.category : rubric.categories[0]?.id ?? f.category;
+      const ruleId = f.ruleId && (ruleCat.has(f.ruleId) || repo.has(f.ruleId)) ? f.ruleId : null;
+      const category = ruleId && ruleCat.has(ruleId) ? ruleCat.get(ruleId)! : cats.has(f.category) ? f.category : rubric.categories[0]?.id ?? f.category;
       return { ...f, ruleId, category, confidence: Math.min(1, Math.max(0, f.confidence)) };
     }),
   };

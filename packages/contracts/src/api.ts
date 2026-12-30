@@ -172,6 +172,8 @@ export interface SettingsDto {
   skipDrafts: boolean;
   /** Review lại MR đã review thì chỉ đọc commit mới kể từ lần trước. */
   incrementalReview: boolean;
+  /** Rút luật của repo và kiểm từng luật khi review. */
+  repoRules: boolean;
   /** Ngân sách ký tự cho diff gửi AI; file ưu tiên thấp bị bỏ qua khi vượt. */
   diffBudgetChars: number;
   /** Trần chi phí (USD) mỗi lần review bằng Claude CLI; 0 = không giới hạn. */
@@ -259,3 +261,7 @@ export type RequestReviewResultDto =
   | { status: "queued" | "duplicate"; jobId: string; runId: string }
   | { status: "already_reviewed"; runId: string }
   | { status: "skipped"; reason: string };
+
+/** Luật rút từ file hướng dẫn của repo (nhánh đích). */
+export interface RepoRuleDto { key: string; text: string; level: "must" | "should"; scope: string[]; line: number | null; enabled: boolean }
+export interface RepoRuleFileDto { path: string; rules: RepoRuleDto[] }

@@ -97,7 +97,7 @@ export function HarnessLoad({ load }: { load: HarnessLoadDto | null }) {
     <Card>
       <CardHeader>
         <CardTitle>Harness của repo <span className="font-normal text-muted-foreground">({known ? `${inline} trong prompt${tracked ? ` · AI tự mở ${opened}` : ""} · ${load.items.length} file tìm thấy` : `${loaded}/${load.items.length} file · ${fmtKb(load.loadedChars)}`} · AI tự khai {cited})</span></CardTitle>
-        <CardDescription>{!known ? "Review này chưa ghi lại file nào vào prompt, file nào AI đã mở. Review lại để có." : tracked ? "File hướng dẫn được chép thẳng vào prompt; các file khác AI chỉ nhận đường dẫn và tự mở khi thấy cần. “AI đã mở” lấy từ nhật ký công cụ; “AI tự khai” là AI nói đã dựa vào, chưa được kiểm chứng." : "Model này không đọc được repo nên nội dung file được chép hết vào prompt."} Quét {load.totalRepoFiles} file.</CardDescription>
+        <CardDescription>{!known ? "Review này chưa ghi lại file nào vào prompt, file nào AI đã mở. Review lại để có." : tracked ? "File hướng dẫn được chép thẳng vào prompt; các file khác (kể cả file đã rút thành danh sách luật) AI chỉ nhận đường dẫn và tự mở khi thấy cần. “AI đã mở” lấy từ nhật ký công cụ; “AI tự khai” là AI nói đã dựa vào, chưa được kiểm chứng." : "Model này không đọc được repo nên nội dung file được chép hết vào prompt."} Quét {load.totalRepoFiles} file.</CardDescription>
       </CardHeader>
       <CardContent>
         {bad.length > 0 && <p role="alert" className="mb-3 rounded-lg border border-warning bg-warning-bg px-3.5 py-2.5 text-[13px] text-warning-fg">{bad.length} file chưa nạp đủ: {bad.slice(0, 3).map((b) => b.path).join(", ")}{bad.length > 3 ? ` +${bad.length - 3}` : ""}. Xem lý do ở danh sách bên dưới.</p>}

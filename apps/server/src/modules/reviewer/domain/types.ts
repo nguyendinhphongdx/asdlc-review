@@ -19,6 +19,9 @@ export interface ReviewHarnessFile {
   kind: string;
   content: string;
   truncated: boolean;
+  offPath?: boolean;
+  /** Luật của file này đã có đủ trong `repoRules` nên không cần chép nguyên văn. */
+  indexed?: boolean;
 }
 
 export interface ReviewRequest {
@@ -44,6 +47,8 @@ export interface ReviewRequest {
   /** File đổi (để kiểm bằng chứng của sơ đồ có thật). */
   changedFiles?: string[];
   staticFindings: Finding[];
+  /** Luật viết sẵn của repo áp dụng cho MR này (đã rút từ nhánh đích); mỗi luật phải có một mục trong `checks`. */
+  repoRules?: { id: string; text: string; level: "must" | "should"; source: string }[];
   /** Bài học đã duyệt của repo (sổ tay của agent) cần áp dụng thêm khi review. */
   notebook?: string[];
   /** Ghi chú của người cho AI về MR này (tác giả/người review). */
@@ -135,6 +140,14 @@ export interface ThreadRepliesRequest {
   signal?: AbortSignal;
 }
 export interface ThreadReply { id: string; stance: "fixed" | "accept" | "keep"; text: string }
+
+/** Rút luật kiểm tra được từ các file hướng dẫn của repo. */
+export interface ExtractRulesRequest {
+  provider: ProviderId; model?: string; workdir: string; maxBudgetUsd?: number;
+  files: { path: string; content: string }[];
+  signal?: AbortSignal;
+}
+export interface ExtractedRule { file: string; text: string; level: "must" | "should"; scope: string[]; line: number | null }
 
 export interface RunResult { text: string; model: string; costUsd: number | null; tokens?: TokenUsage }
 

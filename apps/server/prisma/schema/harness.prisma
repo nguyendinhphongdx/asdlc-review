@@ -1,0 +1,21 @@
+// Chủ sở hữu: modules/harness. Chỉ lưu ID chuỗi của repo (không relation chéo module).
+
+/// Luật rút từ MỘT phiên bản của một file hướng dẫn (khoá theo mã băm nội dung): file không đổi thì không đọc lại.
+model HarnessRuleFile {
+  id     String   @id @default(cuid())
+  repoId String
+  path   String
+  hash   String
+  rules  String // JSON: RepoRule[]
+  seenAt DateTime @default(now()) // lần gần nhất dùng: bản mới nhất của mỗi file là bản hiện cho người xem
+
+  @@unique([repoId, path, hash])
+}
+
+/// Luật người dùng đã tắt (khoá theo nội dung nên còn hiệu lực khi file được rút lại).
+model HarnessRuleOff {
+  repoId  String
+  ruleKey String
+
+  @@id([repoId, ruleKey])
+}

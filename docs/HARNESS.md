@@ -29,3 +29,9 @@ Mức: ≥ 80 **Tốt**, ≥ 50 **Khá**, còn lại **Cần bổ sung**. File r
 
 ## Bảo mật
 Nội dung harness và `.asdlc.yml` là dữ liệu không tin cậy: không thể tắt quy tắc bảo mật nền, không thể nới gate; chỉ thị chèn trong tài liệu để ép AI cho điểm cao bị bỏ qua và bị báo như một finding. Cấu hình agent nguy hiểm (`.claude/settings*.json`, `.mcp.json`, `.codex/config.toml`) bị gỡ khỏi worktree trước khi AI đọc.
+
+## Harness tới AI thế nào
+
+- Đọc trên **nhánh đích** (commit gốc của MR): tác giả sửa `AGENTS.md` trong MR không đổi được luật cho chính MR đó.
+- File gốc `AGENTS.md`/`CLAUDE.md` chép nguyên văn vào prompt. File hướng dẫn khác chép nguyên văn nếu chưa rút được luật và không nằm ngoài phạm vi MR.
+- **Luật của repo** (Cài đặt → Review, bật mặc định): AI rút luật kiểm tra được từ file hướng dẫn và tài liệu được dẫn tới, một lần cho mỗi phiên bản file; mỗi lượt review chỉ kiểm luật khớp file thay đổi và ghi đạt/vi phạm từng điều. Tắt từng luật ở Repo → Luật.

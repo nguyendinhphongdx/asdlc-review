@@ -54,7 +54,7 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
     defaults: {
       reviewProvider: config.REVIEW_PROVIDER, defaultFramework: "asdlc",
       providerModels: {}, aiRoles: { chat: { provider: "", model: "" } },
-      passScore: 70, skipDrafts: true, incrementalReview: true, diffBudgetChars: config.DIFF_BUDGET_CHARS, maxBudgetUsd: config.CLAUDE_MAX_BUDGET_USD,
+      passScore: 70, skipDrafts: true, incrementalReview: true, repoRules: true, diffBudgetChars: config.DIFF_BUDGET_CHARS, maxBudgetUsd: config.CLAUDE_MAX_BUDGET_USD,
       workDir: "", triggerMode: "polling", pollIntervalMin: config.POLL_INTERVAL_MIN > 0 ? config.POLL_INTERVAL_MIN : 5, autoReviewQuietMin: 10,
     },
   });
@@ -84,7 +84,7 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
     secrets,
     scm: createScmModule({ gitlab: credentials.gitlab, github: credentials.github, botMention: config.BOT_MENTION }),
     workspace: createWorkspaceModule({ reposDir: () => dirs().reposDir, runsDir: () => dirs().runsDir, keepWorktrees: config.KEEP_WORKTREES }),
-    harness: createHarnessModule(),
+    harness: createHarnessModule({ db }),
     framework: createFrameworkModule({ frameworksDir: config.frameworksDir, db }),
     analysis: createAnalysisModule(),
     reviewer,

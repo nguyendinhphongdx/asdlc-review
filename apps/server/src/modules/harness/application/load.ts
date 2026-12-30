@@ -1,6 +1,6 @@
 import { classify, MAX_FILE_CHARS, nestedInstructionAdjust, relevanceBoost, summarizeTree, type HarnessKind } from "../domain/classify.js";
 import { extractReferences } from "../domain/references.js";
-import { fileSize, listTrackedFiles, readAtRef, readText } from "../infra/fs.js";
+import { fileSize, listFilesAtRef, listTrackedFiles, readAtRef, readText } from "../infra/fs.js";
 
 export interface HarnessFile {
   path: string;
@@ -9,6 +9,8 @@ export interface HarnessFile {
   priority: number;
   content: string;
   truncated: boolean;
+  /** File hướng dẫn lồng trong thư mục mà MR không đụng tới: chỉ liệt kê, không chép vào prompt. */
+  offPath?: boolean;
 }
 
 /** Báo cáo nạp cho từng file harness tìm thấy: nạp đủ / cắt / không nạp (kèm lý do). */
@@ -29,6 +31,8 @@ export interface LoadOptions {
   budgetChars: number;
   /** Glob tài liệu bổ sung (từ `.asdlc.yml` → docs). */
   extraDocGlobs?: string[];
+  /** Đọc harness tại commit này (nhánh đích) thay vì bản trong MR, để tác giả không tự sửa luật cho MR của mình. */
+  ref?: string;
 }
 
 const CONFIG_NAMES = [".asdlc.yml", ".asdlc.yaml"];
@@ -47,13 +51,16 @@ export async function readRepoConfig(dir: string, opts: { ref?: string } = {}): 
 }
 
 export async function loadHarness(dir: string, opts: LoadOptions): Promise<Harness> {
-  const all = await listTrackedFiles(dir);
+  const head = await listTrackedFiles(dir);
+  const all = opts.ref ? await listFilesAtRef(dir, opts.ref) : head;
+  const read = async (p: string) => (opts.ref ? (await readAtRef(dir, opts.ref, p)) ?? "" : readText(dir, p));
+  const sizeOf = async (p: string) => (opts.ref ? Buffer.byteLength(await read(p)) : fileSize(dir, p));
   const candidates: Omit<HarnessFile, "content" | "truncated">[] = [];
   const oversized: HarnessLoadItem[] = [];
   for (const p of all) {
     const c = classify(p, opts.extraDocGlobs);
     if (!c) continue;
-    const size = await fileSize(dir, p);
+    const size = await sizeOf(p);
     if (size === 0) continue;
     if (size > 2_000_000) { oversized.push({ path: p, kind: c.kind, size, priority: c.priority, loaded: false, truncated: false, chars: 0, reason: "File quá lớn (> 2 MB)" }); continue; }
     let priority = c.priority;
@@ -78,16 +85,17 @@ export async function loadHarness(dir: string, opts: LoadOptions): Promise<Harne
     const item = { path: c.path, kind: c.kind, size: c.size, priority: c.priority, ...(viaOf.has(c.path) ? { via: viaOf.get(c.path) } : {}) };
     if (used >= opts.budgetChars) { load.push({ ...item, loaded: false, truncated: false, chars: 0, reason: "Vượt trần ngữ cảnh an toàn (CONTEXT_BUDGET_CHARS)" }); continue; }
     const max = Math.min(MAX_FILE_CHARS[c.kind], opts.budgetChars - used);
-    const text = await readText(dir, c.path);
+    const text = await read(c.path);
     const content = text.length > max ? text.slice(0, max) : text;
-    files.push({ ...c, content, truncated: text.length > max });
+    const offPath = c.kind === "instructions" && nestedInstructionAdjust(c.path, opts.changedFiles) < 0 && /(AGENTS|CLAUDE|GEMINI)\.md$/.test(c.path);
+    files.push({ ...c, content, truncated: text.length > max, ...(offPath ? { offPath } : {}) });
     load.push({ ...item, loaded: true, truncated: text.length > max, chars: content.length, ...(text.length > max ? { reason: "Bị cắt do vượt trần" } : {}) });
     used += content.length;
     if (c.depth < 3 && referenced < MAX_REFERENCED) {
       for (const ref of extractReferences(c.path, content, tracked)) {
         if (seen.has(ref) || referenced >= MAX_REFERENCED) continue;
         seen.add(ref);
-        const size = await fileSize(dir, ref);
+        const size = await sizeOf(ref);
         if (size === 0 || size > 2_000_000) continue;
         referenced++;
         viaOf.set(ref, c.path);
@@ -95,5 +103,5 @@ export async function loadHarness(dir: string, opts: LoadOptions): Promise<Harne
       }
     }
   }
-  return { files, load: [...load, ...oversized], discovered: [...queue, ...oversized].map((c) => ({ path: c.path, kind: c.kind })), tree: summarizeTree(all), totalFiles: all.length };
+  return { files, load: [...load, ...oversized], discovered: [...queue, ...oversized].map((c) => ({ path: c.path, kind: c.kind })), tree: summarizeTree(head), totalFiles: head.length };
 }

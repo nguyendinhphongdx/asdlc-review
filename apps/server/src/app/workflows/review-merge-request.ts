@@ -2,6 +2,7 @@ import { authorRepliedSince, readForReview } from "../discussion.js";
 import { checkMrDescription, descriptionFindings } from "./mr-description.js";
 import { verifyEvidence } from "./evidence.js";
 import { publishReview } from "./publish-review.js";
+import { prepareRules, repoRuleChecks } from "./repo-rules.js";
 import { headMoved, stopReason, SUPERSEDED } from "./supersede.js";
 import { harnessReportFor, harnessSummary } from "./harness-usage.js";
 import { answerPending } from "./thread-replies.js";
@@ -64,7 +65,6 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
     if (pre) await m.reviews.setProvider(runId, provider).catch(() => undefined);
     const rlog = log.child(`run:${runId.slice(-6)}`);
     const signal = control?.register(runId);
-
     const timings: Record<string, number> = {}, toolLog: string[] = [];
     if (pre) timings.queue = waitedMs;
     let lastSave = 0;
@@ -93,7 +93,6 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       }
     };
     emit("clone", "info", `Nhận MR !${mr.iid} "${mr.title}" (${job.trigger}), provider ${provider}${model ? `, model ${model}` : ""}`);
-
     let ws: Awaited<ReturnType<Modules["workspace"]["prepare"]>> | undefined;
     try {
       const auth = m.scm.gitAuth(mr.platform);
@@ -106,7 +105,6 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       const files = ws.numstat.map((n) => ({ path: n.file, additions: n.additions, deletions: n.deletions, binary: n.binary }));
       const { kind: hintKind, reasons: kindReasons, locked: kindLocked } = m.reviewer.classify(files, mr.title);
       emit("clone", "info", `Loại MR (gợi ý): ${hintKind} (${kindReasons.join("; ")})${kindLocked ? " — cố định theo file" : " — AI sẽ xác nhận sau khi đọc diff"}`);
-
       const fw = await stage("framework", async () =>
         m.framework.resolve({ frameworkId: repo.frameworkId ?? settings.defaultFramework, repoConfigYaml }),
       );
@@ -120,9 +118,8 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       const incFiles = new Set(inc?.files ?? []);
       if (inc) emit("review", "info", `Review tăng dần: chỉ đọc ${inc.files.length} file đổi từ commit ${inc.sinceSha.slice(0, 8)} (lần review trước); kết quả cũ của file còn lại được giữ`);
       else if (ws.incremental) emit("review", "info", `Review đầy đủ: ${replied ? "tác giả đã phản hồi, cần xét lại cả góp ý cũ" : !delta ? "bộ tiêu chí đã đổi" : !delta.files.length ? "commit mới không đổi file nào của MR" : "phần thay đổi mới quá lớn"} nên không dùng chế độ tăng dần`);
-      const harness = await stage("harness", () => m.harness.load(dir, { changedFiles: files.map((f) => f.path), budgetChars: cfg.contextBudgetChars, extraDocGlobs: fw.repoConfig?.docs }));
+      const harness = await stage("harness", () => m.harness.load(dir, { changedFiles: files.map((f) => f.path), budgetChars: cfg.contextBudgetChars, extraDocGlobs: fw.repoConfig?.docs, ref: ws!.baseSha }));
       const agentic = m.reviewer.capabilities(provider)?.repoAccess ?? true;
-      emit("harness", "info", harnessSummary(harness, agentic));
       const harnessReport = m.harness.coverage({
         discovered: harness.discovered,
         contents: harness.files.map((f) => ({ path: f.path, kind: f.kind, content: f.content })),
@@ -156,17 +153,19 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       const areas = m.analysis.areas({ files, diff: ws.diff });
       const decision = inc ? { split: false, reason: `review tăng dần (${inc.files.length} file mới)` } : m.analysis.shouldSplit({ files: files.length, lines: stats.additions + stats.deletions, areas: areas.length, omitted: ws.omittedFiles.length });
       emit("analysis", "info", `Khu vực thay đổi: ${areas.length}${areas.length ? ` (${areas.slice(0, 4).map((a) => a.label).join(", ")}${areas.length > 4 ? "…" : ""})` : ""} · ${decision.split ? `review theo khu vực: ${decision.reason}` : `một lượt: ${decision.reason}`}`);
+      const record = (kind: "review" | "synthesis" | "design_map" | "design" | "area", label: string, u: { tokens?: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number } | undefined; provider: string; model: string; costUsd: number | null; durationMs: number }) =>
+        void m.reviews.recordUsage({ runId, mrId: rec.id, kind, label, provider: u.provider, model: u.model, tokens: u.tokens, costUsd: u.costUsd, durationMs: u.durationMs });
+      const repoRules = await prepareRules({ m, enabled: settings.repoRules, repoId: repo.id, harness, changed: ws.numstat.map((n) => n.file), ai: { provider, model, workdir: dir, maxBudgetUsd: settings.maxBudgetUsd, signal }, record: (u) => record("review", "Rút luật repo", u), emit: (level, msg) => emit("harness", level, msg) });
+      emit("harness", "info", harnessSummary(harness, agentic, repoRules.files));
       const baseReq = {
         provider, model, workdir: dir, maxBudgetUsd: settings.maxBudgetUsd,
         mr: { iid: mr.iid, title: mr.title, description: mr.description, author: mr.authorUsername, sourceBranch: mr.sourceBranch, targetBranch: mr.targetBranch, webUrl: mr.webUrl },
         rubric: fw.rubric,
-        harness: { files: harness.files, tree: harness.tree, discovered: harness.discovered.map((d) => d.path) },
-        stats, mrKind: hintKind, mrKindLocked: kindLocked, mrKindReasons: kindReasons, changedFiles: inc ? inc.files : ws.numstat.map((n) => n.file), ...(inc ? { incremental: { sinceSha: inc.sinceSha, files: inc.files } } : {}), notebook, notes, ...(discussion.length ? { discussion } : {}), ...(previousRound?.findings.length ? { previousRound } : {}),
+        harness: { files: repoRules.files, tree: harness.tree, discovered: harness.discovered.map((d) => d.path) },
+        stats, mrKind: hintKind, mrKindLocked: kindLocked, mrKindReasons: kindReasons, changedFiles: inc ? inc.files : ws.numstat.map((n) => n.file), ...(repoRules.rules.length ? { repoRules: repoRules.rules } : {}), ...(inc ? { incremental: { sinceSha: inc.sinceSha, files: inc.files } } : {}), notebook, notes, ...(discussion.length ? { discussion } : {}), ...(previousRound?.findings.length ? { previousRound } : {}),
         onActivity: (a: { kind: "tool" | "ai"; message: string }) => emit("review", a.kind, a.message),
         ...(signal ? { signal } : {}),
       };
-      const record = (kind: "review" | "synthesis" | "design_map" | "design" | "area", label: string, u: { tokens?: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number } | undefined; provider: string; model: string; costUsd: number | null; durationMs: number }) =>
-        void m.reviews.recordUsage({ runId, mrId: rec.id, kind, label, provider: u.provider, model: u.model, tokens: u.tokens, costUsd: u.costUsd, durationMs: u.durationMs });
       const { ai, flow: f } = await stage("review", async (): Promise<{ ai: Awaited<ReturnType<Modules["reviewer"]["review"]>>; flow: AreaFlowResult | null }> => {
         if (!decision.split) {
           const single = await m.reviewer.review({ ...baseReq, diff: inc ? inc.diffForPrompt : ws!.diffForPrompt, omittedFiles: inc ? inc.omittedFiles : ws!.omittedFiles, staticFindings: inc ? analysis.findings.filter((x) => x.file && incFiles.has(x.file)) : analysis.findings });
@@ -230,7 +229,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       const score = await stage("score", () => m.scoring.score({ rubric: fw.rubric, findings, changedLines: analysis.changedLines }));
       const passed = score.total >= (await m.settings.get("passScore"));
       const scored = findings.map((f, i) => ({ ...f, deduction: score.deductions[i] ?? 0 }));
-      const harnessLoad = harnessReportFor({ harness, agentic, messages: toolLog, dir, cited: ai.review.harnessUsed });
+      const harnessLoad = harnessReportFor({ harness, files: repoRules.files, agentic, messages: toolLog, dir, cited: ai.review.harnessUsed });
       const opened = harnessLoad.items.filter((x) => x.opened).map((x) => x.path);
       if (agentic) emit("review", "info", `AI đã mở ${opened.length} file harness${opened.length ? `: ${opened.slice(0, 5).join(", ")}${opened.length > 5 ? "…" : ""}` : ""}`);
       const mrKind = ai.mrKind ?? (inc ? previous?.mrKind : null) ?? hintKind;
@@ -242,7 +241,8 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         else emit("review", ai.blocks.length ? "info" : "warn", `Sơ đồ: AI trả ${ai.blocksRaw ?? 0} khối, giữ ${ai.blocks.length}${ai.blocks.length ? "" : (ai.blocksRaw ? " (bị loại: sai loại, rỗng hoặc trùng tiêu đề)" : " (AI không trả khối nào; cần: " + (want.required.join(", ") || want.optional.join(", ")) + ")")}`);
       }
       emit("review", "info", `AI trả ${ai.review.findings.length} finding, ${ai.review.checks.length} mục checklist${ai.usage.costUsd != null ? `, chi phí $${ai.usage.costUsd.toFixed(2)}` : ""}`);
-      const ruleChecks = m.scoring.checklist(fw.rubric, inc && previous ? mergeChecks(previous.ruleChecks, ai.review.checks) : ai.review.checks, findings);
+      const checked = inc && previous ? mergeChecks(previous.ruleChecks, ai.review.checks) : ai.review.checks;
+      const ruleChecks = [...m.scoring.checklist(fw.rubric, checked, findings), ...repoRuleChecks(repoRules.rules, checked, findings)];
       const omitted = new Set(notReviewed);
       const fileList = ws.numstat.map((n) => ({ path: n.file, additions: n.additions, deletions: n.deletions, binary: n.binary, reviewed: !omitted.has(n.file) }));
       const baseSummary = inc ? `Cập nhật so với lần review trước (\`${inc.sinceSha.slice(0, 8)}\`, ${inc.files.length} file mới): ${ai.review.summary}` : ai.review.summary;
