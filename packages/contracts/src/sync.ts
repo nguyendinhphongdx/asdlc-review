@@ -24,3 +24,5 @@ export interface SyncStatusDto {
 }
 export interface SyncConflictDto { id: string; label: string; title: string; kind: "edit" | "delete"; fields: { name: string; mine: unknown; theirs: unknown }[] }
 export interface SyncResultDto { ok: boolean; message: string; conflicts?: SyncConflictDto[] }
+/** Bản sao lưu trên máy, tạo trước mỗi lần dữ liệu bị thay. */
+export interface SyncBackupDto { name: string; at: string; reason: "pull" | "merge" | "restore" | "discard" | "import" | "backup" }

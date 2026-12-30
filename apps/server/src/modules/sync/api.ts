@@ -1,5 +1,5 @@
 import type { SyncConflictDto, SyncResultDto, SyncState, SyncStatusDto } from "@mrd/contracts";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { Db } from "../../kernel/db.js";
@@ -7,19 +7,21 @@ import { ModuleError } from "../../kernel/errors.js";
 import type { SyncTableSpec } from "../../kernel/sync-table.js";
 import { seal, unseal } from "./domain/crypto.js";
 import { mergeSnapshots, summarize, type Choice, type Snapshot } from "./domain/merge.js";
+import { createBackups, type BackupReason } from "./infra/backups.js";
 import { createRemote, DEFAULT_BRANCH, Rejected, type Head, type Version } from "./infra/remote.js";
 import { createStore } from "./infra/store.js";
+import { createFileOps } from "./application/files.js";
 import type { SyncPorts } from "./ports.js";
 
-const KEEP = 10;
+const KEEP = 10; // số phiên bản còn giữ dữ liệu trên repo
 /** Lượt tự đẩy theo chu kỳ cách nhau tối thiểu chừng này, để lịch sử không đầy những bản vụn. */
 const PUSH_EVERY_MS = 10 * 60_000;
 export interface SyncDeps { db: Db; tables: SyncTableSpec[]; dir: () => string; appVersion: string; hostName: string; ports: SyncPorts }
-interface Local { url: string | null; branch?: string; machineId: string; machineName: string; autoSync: boolean; base: string | null; runner: boolean }
-interface Bundle { app: string; tables: Snapshot }
+export interface Local { url: string | null; branch?: string; machineId: string; machineName: string; autoSync: boolean; base: string | null; runner: boolean }
+export interface Bundle { app: string; tables: Snapshot; base?: { id: string; tables: Snapshot } | null }
 
-const fail = (message: string, code: "invalid_input" | "conflict" | "upstream_error" = "conflict") => new ModuleError("sync", code, message);
-const newer = (a: string, b: string) => Boolean(a && b) && a.localeCompare(b, undefined, { numeric: true }) > 0;
+export const fail = (message: string, code: "invalid_input" | "conflict" | "upstream_error" = "conflict") => new ModuleError("sync", code, message);
+export const newer = (a: string, b: string) => Boolean(a && b) && a.localeCompare(b, undefined, { numeric: true }) > 0;
 const hasData = (s: Snapshot) => ["repository", "member", "mergeRequest", "agentLesson", "customFramework"].some((t) => s[t]?.length);
 
 export function createSyncModule(deps: SyncDeps) {
@@ -33,6 +35,7 @@ export function createSyncModule(deps: SyncDeps) {
     return { header: `Authorization: Basic ${b64}`, secrets: [token, b64] };
   });
   const file = (name: string) => path.join(deps.dir(), "sync", name);
+  const backups = createBackups(file("backups"));
   let chain: Promise<unknown> = Promise.resolve();
   /** Mọi thao tác ghi (đẩy, lấy, trộn) chạy lần lượt. */
   const locked = <T>(fn: () => Promise<T>): Promise<T> => {
@@ -95,15 +98,12 @@ export function createSyncModule(deps: SyncDeps) {
     const sealed = await remote.data(s.url!, v);
     try { return unseal<Bundle>(sealed, password()).tables; } catch { throw fail("Không giải mã được dữ liệu: sai mật khẩu đồng bộ?", "invalid_input"); }
   }
-  async function backup(tables: Snapshot, key: string) {
-    const dir = file("backups");
-    await mkdir(dir, { recursive: true });
-    await writeFile(path.join(dir, `${new Date().toISOString().replace(/[:.]/g, "-")}.bin`), seal({ app: deps.appVersion, tables } satisfies Bundle, key), { mode: 0o600 });
-    for (const old of (await readdir(dir)).sort().slice(0, -KEEP)) await rm(path.join(dir, old), { force: true });
-  }
-  async function replace(tables: Snapshot, mine: Snapshot, key: string) {
+  /** Thay dữ liệu máy này; bản đang có (kèm gốc chung lúc đó) được sao lưu trước. */
+  async function replace(tables: Snapshot, mine: Snapshot, key: string, reason: BackupReason) {
     if (await deps.ports.busy()) throw fail("Đang có review chạy hoặc chờ. Đợi xong rồi thử lại");
-    await backup(mine, key);
+    const s = await local();
+    const base = await readBase(s);
+    await backups.add(reason, seal({ app: deps.appVersion, tables: mine, base: base && s.base ? { id: s.base, tables: base } : null } satisfies Bundle, deps.ports.password.get() ?? key));
     await store.apply(tables);
     deps.ports.applied();
   }
@@ -141,13 +141,15 @@ export function createSyncModule(deps: SyncDeps) {
   }
 
   /** Lấy bản mới nhất khi máy này không có gì đáng kể chưa đẩy. */
-  async function take(s: Local, c: Awaited<ReturnType<typeof compare>>) {
+  async function take(s: Local, c: Awaited<ReturnType<typeof compare>>, reason: BackupReason = "pull") {
     const theirs = await load(s, c.latest!);
     // Giữ lại phần máy này tự cập nhật (trạng thái MR mới hơn).
     const target = c.base && c.changes.length ? mergeSnapshots(deps.tables, c.base, c.mine, theirs).merged : theirs;
-    await replace(target, c.mine, password());
+    await replace(target, c.mine, password(), reason);
     await setBase(s, c.latest!.id, theirs);
   }
+
+  const files = createFileOps({ appVersion: deps.appVersion, store, backups, locked, local, save, setBase, replace, password, hasPassword: () => Boolean(deps.ports.password.get()), forgetBase: () => { baseCache = null; } });
 
   return {
     async status(refresh = false): Promise<SyncStatusDto> {
@@ -209,6 +211,18 @@ export function createSyncModule(deps: SyncDeps) {
       await take(s, c);
       return { ok: true, message: "Đã lấy bản mới. Bản trước đó được sao lưu trên máy" };
     }),
+    /** Bỏ mọi thay đổi chưa đẩy của máy này, lấy nguyên bản mới nhất trên repo. Không đẩy gì lên. */
+    discard: () => locked(async (): Promise<SyncResultDto> => {
+      const s = await local();
+      if (!s.url) throw fail("Chưa kết nối đồng bộ", "invalid_input");
+      const c = await compare(s);
+      if (!c.latest) throw fail("Trên repo chưa có bản nào để lấy");
+      const theirs = await load(s, c.latest);
+      await replace(theirs, c.mine, password(), "discard");
+      await setBase(s, c.latest.id, theirs);
+      return { ok: true, message: "Đã lấy bản trên repo. Dữ liệu vừa bỏ nằm trong bản sao lưu trên máy" };
+    }),
+    backups: () => backups.list(),
     /** Trộn; còn chỗ cần chọn thì trả danh sách và chưa đổi gì cả. */
     merge: (choices: Record<string, Choice> = {}) => locked(async (): Promise<SyncResultDto> => {
       const s = await local();
@@ -221,7 +235,7 @@ export function createSyncModule(deps: SyncDeps) {
       const a = version(s, s.base ? [s.base] : [], summarize(c.changes));
       const m = version(s, [c.latest!.id, a.id], ["Trộn hai máy", ...summarize(store.changes(c.mine, r.merged))]);
       await publish(s, c.h, [{ v: a, tables: c.mine }, { v: m, tables: r.merged }]);
-      await replace(r.merged, c.mine, password());
+      await replace(r.merged, c.mine, password(), "merge");
       await setBase(s, m.id, r.merged);
       return { ok: true, message: "Đã trộn và đẩy lên repo" };
     }),
@@ -232,7 +246,7 @@ export function createSyncModule(deps: SyncDeps) {
       const v = c.h.manifest.versions.find((x) => x.id === id);
       if (!v) throw fail("Không tìm thấy phiên bản", "invalid_input");
       const tables = await load(s, v);
-      await replace(tables, c.mine, password());
+      await replace(tables, c.mine, password(), "restore");
       const next = version(s, s.base ? [s.base] : [], [`Khôi phục bản ngày ${new Date(v.at).toLocaleString("vi-VN")}`]);
       await publish(s, c.h, [{ v: next, tables }]);
       await setBase(s, next.id, tables);
@@ -270,17 +284,7 @@ export function createSyncModule(deps: SyncDeps) {
       if (c.state === "behind" && !(await deps.ports.busy())) await take(s, c);
       else if (c.state === "ahead" && (opts.now || Date.now() - Date.parse(c.latest?.at ?? "1970-01-01") >= PUSH_EVERY_MS)) await push();
     }),
-    async exportFile(key: string): Promise<string> {
-      if (key.length < 8) throw fail("Mật khẩu cần ít nhất 8 ký tự", "invalid_input");
-      return seal({ app: deps.appVersion, tables: await store.dump() } satisfies Bundle, key);
-    },
-    importFile: (text: string, key: string) => locked(async (): Promise<SyncResultDto> => {
-      let bundle: Bundle;
-      try { bundle = unseal<Bundle>(text.trim(), key); } catch { throw fail("Không đọc được file: sai mật khẩu hoặc không phải file sao lưu", "invalid_input"); }
-      if (newer(bundle.app, deps.appVersion)) throw fail(`File tạo bởi app ${bundle.app}, mới hơn máy này`);
-      await replace(bundle.tables, await store.dump(), key);
-      return { ok: true, message: "Đã khôi phục từ file. Dữ liệu cũ được sao lưu trên máy" };
-    }),
+    ...files,
   };
 }
 export type SyncApi = ReturnType<typeof createSyncModule>;

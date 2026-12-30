@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { InlineConfirm } from "../../kernel/confirm.js";
 import { ErrorBox, Loading, PageHeader } from "../../kernel/page.js";
-import { claimRunner, disconnectSync, getSync, mergeSync, pullSync, pushSync, restoreSync, setAutoSync } from "./api.js";
+import { claimRunner, discardLocal, disconnectSync, getSync, mergeSync, pullSync, pushSync, restoreSync, setAutoSync } from "./api.js";
 import { Backup } from "./backup.js";
 import { Conflicts } from "./conflicts.js";
 import { VersionGraph } from "./graph.js";
@@ -28,7 +28,7 @@ function Connected({ s }: { s: SyncStatusDto }) {
   const qc = useQueryClient();
   const [picked, setPicked] = useState("");
   const [conflicts, setConflicts] = useState<SyncConflictDto[] | null>(null);
-  const [confirm, setConfirm] = useState<"restore" | "disconnect" | null>(null);
+  const [confirm, setConfirm] = useState<"restore" | "disconnect" | "discard" | null>(null);
   const act = useMutation({
     mutationFn: (fn: () => Promise<SyncResultDto | unknown>) => fn(),
     onSuccess: (r) => {
@@ -53,9 +53,13 @@ function Connected({ s }: { s: SyncStatusDto }) {
             <div className="flex items-center gap-2"><Badge variant={state.variant}>{state.label}</Badge><span className="text-[13px] text-muted-foreground">{state.hint}</span></div>
             <p className="mt-1 truncate font-mono text-xs text-muted-foreground">{s.url} · nhánh {s.branch}</p>
           </div>
-          {main && <Button disabled={act.isPending} onClick={() => act.mutate(main.run)}>{act.isPending ? "Đang làm…" : main.label}</Button>}
+          <div className="flex gap-2">
+            {(s.state === "ahead" || s.state === "diverged") && s.versions.length > 0 && <Button variant="outline" disabled={act.isPending} onClick={() => setConfirm("discard")}>Bỏ thay đổi máy này</Button>}
+            {main && <Button disabled={act.isPending} onClick={() => act.mutate(main.run)}>{act.isPending ? "Đang làm…" : main.label}</Button>}
+          </div>
         </div>
         {s.pending.length > 0 && <div className="text-[13px]"><span className="font-medium">Chưa đẩy:</span><ul className="list-disc pl-5 text-muted-foreground">{s.pending.map((p) => <li key={p}>{p}</li>)}</ul></div>}
+        {confirm === "discard" && <InlineConfirm message={`Bỏ ${s.pending.length ? `các thay đổi chưa đẩy (${s.pending.join(" · ")})` : "thay đổi chưa đẩy"} và lấy nguyên bản trên repo? Chỉ máy này đổi, có sao lưu trước.`} confirmLabel="Bỏ và lấy bản repo" pending={act.isPending} onConfirm={() => act.mutate(discardLocal)} onCancel={() => setConfirm(null)} />}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t pt-3 text-[13px]">
           <span>Tự review và merge: <span className="font-medium">{!s.runner || s.runner.isMe ? "máy này" : s.runner.name}</span></span>
           {s.runner && !s.runner.isMe && <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(claimRunner)}>Chuyển sang máy này</Button>}

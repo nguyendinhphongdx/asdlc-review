@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { InlineConfirm } from "../../kernel/confirm.js";
 import { ErrorBox } from "../../kernel/page.js";
 import { exportData, importData } from "./api.js";
+import { LocalBackups } from "./local-backups.js";
 
 /** Sao lưu ra file và khôi phục từ file, không cần repo. */
 export function Backup() {
@@ -37,6 +38,7 @@ export function Backup() {
       {file && <InlineConfirm message={`Thay toàn bộ dữ liệu trên máy này bằng nội dung file ${file.name}?`} confirmLabel="Khôi phục" pending={load.isPending} onConfirm={() => load.mutate()} onCancel={() => setFile(null)} />}
       {load.data && <p role="status" className="text-[13px] text-success-fg">{load.data.message}</p>}
       {error && <ErrorBox error={error} />}
+      <LocalBackups password={password} />
     </Card>
   );
 }

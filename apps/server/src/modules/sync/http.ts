@@ -11,6 +11,12 @@ export function registerSyncRoutes(app: FastifyInstance, api: SyncApi) {
   app.post("/api/sync/pull", () => api.pull());
   app.post("/api/sync/merge", (req) => api.merge(z.object({ choices: z.record(z.enum(["mine", "theirs"])).default({}) }).parse(req.body ?? {}).choices));
   app.post("/api/sync/restore", (req) => api.restore(z.object({ id: z.string().min(1).max(40) }).parse(req.body).id));
+  app.post("/api/sync/discard", () => api.discard());
+  app.get("/api/sync/backups", () => api.backups());
+  app.post("/api/sync/backups/restore", (req) => {
+    const b = z.object({ name: z.string().max(80), password: z.string().max(200).optional() }).parse(req.body);
+    return api.restoreBackup(b.name, b.password);
+  });
   app.post("/api/sync/runner", () => api.claimRunner());
   app.post("/api/sync/export", async (req) => ({ data: await api.exportFile(z.object({ password: z.string().max(200) }).parse(req.body).password) }));
   app.post("/api/sync/import", { bodyLimit: 200 * 1024 * 1024 }, (req) => {

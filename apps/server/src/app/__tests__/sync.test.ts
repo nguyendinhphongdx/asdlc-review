@@ -106,6 +106,21 @@ describe("đồng bộ", () => {
     assert.equal((await t(a.db, "setting").findUnique({ where: { key: "skipDrafts" } }))!.value, "false");
     await b.sync.autoSync();
 
+    // Bỏ thay đổi máy này: lấy đúng bản trên repo; bản vừa bỏ lấy lại được mà không đè máy kia.
+    await t(a.db, "setting").create({ data: { key: "maxBudgetUsd", value: "9" } });
+    await t(b.db, "setting").create({ data: { key: "repoRules", value: "false" } });
+    await b.sync.push();
+    await a.sync.discard();
+    assert.equal(await t(a.db, "setting").findUnique({ where: { key: "maxBudgetUsd" } }), null);
+    assert.equal((await a.sync.status(true)).state, "synced");
+    const saved = (await a.sync.backups()).find((x) => x.reason === "discard")!;
+    await a.sync.restoreBackup(saved.name);
+    assert.ok(await t(a.db, "setting").findUnique({ where: { key: "maxBudgetUsd" } }));
+    assert.equal((await a.sync.status(true)).state, "diverged");
+    await assert.rejects(a.sync.push(), /bản mới hơn/);
+    await a.sync.discard();
+    await assert.rejects(a.sync.restoreBackup("../state.json"), /Không tìm thấy/);
+
     // Khôi phục bản đầu rồi chuyển quyền chạy.
     await a.sync.restore(s.versions.at(-1)!.id);
     assert.equal((await t(a.db, "reviewRun").findMany()).length, 0);

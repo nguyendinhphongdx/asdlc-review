@@ -1,4 +1,4 @@
-import type { SyncResultDto, SyncStatusDto } from "@mrd/contracts";
+import type { SyncBackupDto, SyncResultDto, SyncStatusDto } from "@mrd/contracts";
 import { request } from "../../kernel/http.js";
 
 export const getSync = (refresh = false) => request<SyncStatusDto>(`/api/sync${refresh ? "?refresh=1" : ""}`);
@@ -12,3 +12,6 @@ export const restoreSync = (id: string) => request<SyncResultDto>("/api/sync/res
 export const claimRunner = () => request<SyncResultDto>("/api/sync/runner", { method: "POST", json: {} });
 export const exportData = (password: string) => request<{ data: string }>("/api/sync/export", { method: "POST", json: { password } });
 export const importData = (data: string, password: string) => request<SyncResultDto>("/api/sync/import", { method: "POST", json: { data, password } });
+export const discardLocal = () => request<SyncResultDto>("/api/sync/discard", { method: "POST", json: {} });
+export const getBackups = () => request<SyncBackupDto[]>("/api/sync/backups");
+export const restoreBackup = (name: string, password: string) => request<SyncResultDto>("/api/sync/backups/restore", { method: "POST", json: { name, password: password || undefined } });

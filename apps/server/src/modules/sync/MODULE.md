@@ -4,7 +4,7 @@
 Đồng bộ dữ liệu giữa nhiều máy của một người qua một repo git riêng tư: đẩy, lấy, trộn ba bên, khôi phục, và chỉ định một máy được tự review/merge.
 
 ## API
-`status`, `connect`, `disconnect`, `push`, `pull`, `merge(choices)`, `restore(id)`, `claimRunner`, `isRunner`, `autoSync`, `exportFile`, `importFile`.
+`status`, `connect`, `disconnect`, `push`, `pull`, `merge(choices)`, `restore(id)`, `discard`, `backups`, `restoreBackup(name)`, `claimRunner`, `isRunner`, `autoSync`, `exportFile`, `importFile`.
 
 ## Sự kiện
 Không phát, không nhận (app/ nghe sự kiện review để gọi `autoSync`).
