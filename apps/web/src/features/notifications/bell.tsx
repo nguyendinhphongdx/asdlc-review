@@ -10,7 +10,9 @@ import { openRunStream } from "../../kernel/stream.js";
 import { getCommentPosts, getStartedRun } from "./api.js";
 
 const SEEN = "mrd.comments.seenAt";
-const SOURCE: Record<CommentSource, string> = { auto: "Tự đăng", manual: "Bạn đăng", agent: "Bạn duyệt trong chat", merge: "Tự merge" };
+const SOURCE: Record<CommentSource, string> = { auto: "Tự đăng", manual: "Bạn đăng", agent: "Bạn duyệt trong chat", merge: "Tự merge", merged: "Bạn merge", close: "Bạn đóng" };
+/** Tiêu đề thông báo nổi theo loại việc vừa xong. */
+const done = (p: CommentPostDto) => (p.source === "merge" ? (p.error ? "Tự merge lỗi" : "Vừa tự merge") : p.source === "merged" ? "Đã merge" : p.source === "close" ? "Đã đóng MR" : p.error ? "Đăng comment lỗi" : "Vừa đăng comment");
 const readSeen = () => localStorage.getItem(SEEN) ?? "";
 const time = (iso: string) => new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 const day = (iso: string) => {
@@ -37,7 +39,7 @@ function Post({ p, unread, onOpen }: { p: CommentPostDto; unread: boolean; onOpe
         <span className="mt-1.5 line-clamp-2 block pl-6 text-[13px]">{p.error ? `${p.source === "merge" ? "Merge" : "Đăng"} lỗi: ${p.error}` : p.excerpt}</span>
       </button>
       <a href={p.url ?? p.mrUrl} target="_blank" rel="noreferrer" className="relative z-10 ml-6 mt-1.5 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline">
-        {p.url ? "Xem comment trên MR" : "Mở MR"}<ExternalLink className="size-3" aria-hidden="true" />
+        {p.url && p.source !== "merged" && p.source !== "close" && p.source !== "merge" ? "Xem comment trên MR" : "Mở MR"}<ExternalLink className="size-3" aria-hidden="true" />
       </a>
     </li>
   );
@@ -46,7 +48,7 @@ function Post({ p, unread, onOpen }: { p: CommentPostDto; unread: boolean; onOpe
 interface Started { runId: string; iid: number; title: string; author: string; how: string }
 const HOW: Record<string, string> = { poll: "Tự review", webhook: "Tự review", comment: "Được gọi từ comment", chat: "Bạn yêu cầu trong chat" };
 
-/** Chuông trên thanh đầu trang: nhật ký comment app đã đăng, kèm thông báo nổi khi vừa đăng xong. */
+/** Chuông trên thanh đầu trang: nhật ký comment, merge, đóng MR, kèm thông báo nổi khi vừa xong. */
 export function CommentNotifications() {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -78,13 +80,13 @@ export function CommentNotifications() {
     return () => clearTimeout(id);
   }, [started]);
 
-  // Lần tải đầu chỉ ghi nhớ; những dòng xuất hiện sau đó mới bật thông báo nổi (trừ việc người dùng tự bấm đăng).
+  // Lần tải đầu chỉ ghi nhớ; những dòng xuất hiện sau đó mới bật thông báo nổi (kể cả việc người dùng tự bấm, để biết đã xong).
   useEffect(() => {
     if (!q.data) return;
     const before = known.current;
     known.current = new Set(q.data.map((p) => p.id));
     if (!before) return;
-    const fresh = q.data.filter((p) => !before.has(p.id) && (p.source === "auto" || p.source === "merge"));
+    const fresh = q.data.filter((p) => !before.has(p.id));
     if (fresh.length) setToasts((t) => [...fresh, ...t]);
   }, [q.data]);
   useEffect(() => {
@@ -131,11 +133,11 @@ export function CommentNotifications() {
         <SheetContent className="gap-0 overflow-y-auto">
           <div className="flex flex-col gap-1 p-4">
             <SheetTitle>Việc app đã làm</SheetTitle>
-            <SheetDescription>Comment đã đăng và MR đã tự merge, mới nhất trước</SheetDescription>
+            <SheetDescription>Comment đã đăng, MR đã merge hoặc đóng, mới nhất trước</SheetDescription>
           </div>
           <div className="flex flex-col gap-4 px-4 pb-6">
             {q.isError && <p className="text-sm text-danger-fg">Không tải được danh sách.</p>}
-            {q.data && !posts.length && <p className="text-sm text-muted-foreground">Chưa đăng comment nào. Khi app tự đăng hoặc bạn bấm đăng, mỗi lần sẽ hiện ở đây.</p>}
+            {q.data && !posts.length && <p className="text-sm text-muted-foreground">Chưa có gì. Mỗi lần comment, merge hoặc đóng MR sẽ hiện ở đây.</p>}
             {groups.map(([d, list]) => (
               <section key={d}>
                 <h3 className="mb-2 text-xs font-medium text-muted-foreground">{d} · {list.length}</h3>
@@ -171,7 +173,7 @@ export function CommentNotifications() {
           <div className="flex items-start gap-2">
             {toasts.some((p) => p.error) ? <TriangleAlert className="mt-0.5 size-4 flex-none text-danger-fg" aria-hidden="true" /> : <MessageSquareText className="mt-0.5 size-4 flex-none text-primary" aria-hidden="true" />}
             <p className="min-w-0 flex-1 text-sm font-medium">
-              {toasts.length > 1 ? `App vừa tự xử lý ${toasts.length} MR` : toasts[0]!.source === "merge" ? (toasts[0]!.error ? "Tự merge lỗi" : "Vừa tự merge") : toasts[0]!.error ? "Đăng comment lỗi" : "Vừa đăng comment"}
+              {toasts.length > 1 ? `${toasts.length} việc vừa xong` : done(toasts[0]!)}
             </p>
             <button type="button" onClick={() => setToasts([])} aria-label="Đóng thông báo" className="rounded text-muted-foreground hover:text-foreground"><X className="size-4" /></button>
           </div>

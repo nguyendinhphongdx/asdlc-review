@@ -77,8 +77,10 @@ export function createReviewActions(m: Modules, log: Logger, control?: RunContro
       await m.scm.closeMergeRequest(scm);
       const after = await m.scm.getMergeRequest(platform, repo.fullPath, iid);
       const rec = await m.reviews.findMr(repo.id, iid);
+      // MR chưa review lần nào vẫn phải có bản ghi để việc đóng hiện trong thông báo.
+      const saved = await m.reviews.upsertMr(toSnapshot(after, repo.id, rec?.memberId ?? null));
+      await m.reviews.recordComment({ mrId: saved.id, source: "close", url: after.webUrl, excerpt: "Đã đóng MR, không merge" });
       if (rec) {
-        await m.reviews.upsertMr(toSnapshot(after, repo.id, rec.memberId));
         for (const run of (await m.reviews.listRuns({ mrId: rec.id, limit: 5 })).items) {
           if (run.status === "queued" || run.status === "running") await actions.cancel(run.id).catch((err) => log.warn("đóng MR: không dừng được review", { runId: run.id, err: String(err).slice(0, 200) }));
         }
@@ -93,6 +95,7 @@ export function createReviewActions(m: Modules, log: Logger, control?: RunContro
       await m.scm.mergeMergeRequest(scm, opts);
       const after = await m.scm.getMergeRequest(scm.platform, repo.fullPath, mr.iid);
       await m.reviews.upsertMr(toSnapshot(after, repo.id, mr.memberId));
+      await m.reviews.recordComment({ mrId, source: "merged", url: after.webUrl, excerpt: `Đã merge vào ${after.targetBranch}${opts.squash ? " (squash)" : ""}` });
       log.info("merge MR", { mrId, iid: mr.iid, state: after.state, squash: opts.squash });
       return { state: after.state };
     },

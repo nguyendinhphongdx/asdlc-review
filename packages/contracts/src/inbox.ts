@@ -56,7 +56,7 @@ export interface InboxDto {
 }
 
 /** Một lần app đăng comment lên MR (hoặc đăng lỗi). `auto`: tự đăng sau review; `manual`: người dùng bấm Đăng; `agent`: duyệt đề xuất trong chat. */
-export type CommentSource = "auto" | "manual" | "agent" | "merge";
+export type CommentSource = "auto" | "manual" | "agent" | "merge" | "merged" | "close";
 export interface CommentPostDto {
   id: string;
   runId: string | null;
