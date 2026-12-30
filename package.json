@@ -1,7 +1,7 @@
 {
   "name": "mr-dashboard",
   "private": true,
-  "version": "0.4.48",
+  "version": "0.4.49",
   "type": "module",
   "packageManager": "pnpm@10.14.0",
   "scripts": {
