@@ -2,6 +2,7 @@ import { authorRepliedSince, readForReview } from "../discussion.js";
 import { checkMrDescription, descriptionFindings } from "./mr-description.js";
 import { verifyEvidence } from "./evidence.js";
 import { publishReview } from "./publish-review.js";
+import { blockerCount, isPassed, staysQuiet } from "../pass.js";
 import { prepareRules, repoRuleChecks } from "./repo-rules.js";
 import { headMoved, stopReason, SUPERSEDED } from "./supersede.js";
 import { harnessReportFor, harnessSummary } from "./harness-usage.js";
@@ -15,9 +16,7 @@ import type { RunControl } from "./run-control.js";
 import type { Logger } from "../../kernel/logger.js";
 import type { Modules, AppSettings } from "../modules.js";
 import { resolveAi, toSnapshot } from "./mappers.js";
-
 const RETRYABLE = new Set(["upstream_error", "timeout", "internal"]);
-
 /**
  * Pipeline review một MR: clone → harness → phân tích → AI → chấm điểm → publish → lưu.
  * Mỗi bước chỉ gọi API công khai của một module; không chứa quy tắc nghiệp vụ.
@@ -55,7 +54,6 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       log.info("bỏ qua: commit này đã được review", { iid: mr.iid, sha: mr.headSha.slice(0, 8) });
       return;
     }
-
     const settings = await m.settings.snapshot();
     const { provider, model } = resolveAi(settings, "review", repo);
     const previous = await m.reviews.latestSucceeded(rec.id);
@@ -227,7 +225,8 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         ai.usage = { ...ai.usage, costUsd: (ai.usage.costUsd ?? 0) + (answered.usage.costUsd ?? 0) };
       }
       const score = await stage("score", () => m.scoring.score({ rubric: fw.rubric, findings, changedLines: analysis.changedLines }));
-      const passed = score.total >= (await m.settings.get("passScore"));
+      const passScore = await m.settings.get("passScore"), passed = isPassed(score.total, blockerCount(findings), passScore);
+      const quiet = staysQuiet({ trigger: job.trigger, passed, previousPassed: !!previous && isPassed(previous.score, blockerCount(previous.findings), passScore), previousCommentUrl: previous?.commentUrl });
       const scored = findings.map((f, i) => ({ ...f, deduction: score.deductions[i] ?? 0 }));
       const harnessLoad = harnessReportFor({ harness, files: repoRules.files, agentic, messages: toolLog, dir, cited: ai.review.harnessUsed });
       const opened = harnessLoad.items.filter((x) => x.opened).map((x) => x.path);
@@ -256,10 +255,10 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         omittedFiles: notReviewed,
       };
       emit("score", "info", `Điểm ${score.total} · hạng ${score.grade} · ${score.verdict}${score.gates.length ? ` · cổng: ${score.gates.map((g) => g.id).join(", ")}` : ""}`);
-      let commentUrl: string | undefined;
+      let commentUrl = quiet ? previous!.commentUrl! : undefined; // MR vẫn mang comment cũ, không coi là chưa comment
       let inlineCount = 0;
       let publishError: string | null = null;
-      if (publishComments) { // đã tắt thì chỉ giữ bản nháp trong app
+      if (publishComments && !quiet) { // đã tắt, hoặc MR vẫn đạt: chỉ giữ bản nháp trong app
         await stage("publish", async () => {
           const out = await publishReview({ m, mr, report, rubric: fw.rubric, findings: scored, previous: previous?.findings ?? [], pending, replies: passed ? [] : answered.replies, botMention: cfg.botMention });
           ({ commentUrl, inlineCount, error: publishError } = out);
@@ -267,7 +266,8 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         });
         await m.reviews.recordComment({ mrId: rec.id, runId, source: "auto", url: commentUrl, inlineCount, excerpt: ai.review.summary, error: publishError });
       }
-      if (!publishComments) emit("publish", "info", "Không tự đăng comment lên MR (đã tắt ở repo hoặc framework); sửa bản nháp bên dưới rồi bấm Đăng nếu muốn");
+      if (quiet) emit("publish", "info", "MR đã đạt và vẫn đạt: chỉ cập nhật trong app, không đăng thêm comment");
+      else if (!publishComments) emit("publish", "info", "Không tự đăng comment lên MR (đã tắt ở repo hoặc framework); sửa bản nháp bên dưới rồi bấm Đăng nếu muốn");
       emit("publish", "done", "Hoàn tất review");
       await m.reviews.completeRun(runId, {
         activity: hub?.backlog(runId),
