@@ -10,7 +10,7 @@ import { openRunStream } from "../../kernel/stream.js";
 import { getCommentPosts, getStartedRun } from "./api.js";
 
 const SEEN = "mrd.comments.seenAt";
-const SOURCE: Record<CommentSource, string> = { auto: "Tự đăng", manual: "Bạn đăng", agent: "Bạn duyệt trong chat" };
+const SOURCE: Record<CommentSource, string> = { auto: "Tự đăng", manual: "Bạn đăng", agent: "Bạn duyệt trong chat", merge: "Tự merge" };
 const readSeen = () => localStorage.getItem(SEEN) ?? "";
 const time = (iso: string) => new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 const day = (iso: string) => {
@@ -34,7 +34,7 @@ function Post({ p, unread, onOpen }: { p: CommentPostDto; unread: boolean; onOpe
           {p.issues > 0 && ` · ${p.issues} vấn đề`}
           {p.inlineCount > 0 && ` · ${p.inlineCount} comment theo dòng`}
         </span>
-        <span className="mt-1.5 line-clamp-2 block pl-6 text-[13px]">{p.error ? `Đăng lỗi: ${p.error}` : p.excerpt}</span>
+        <span className="mt-1.5 line-clamp-2 block pl-6 text-[13px]">{p.error ? `${p.source === "merge" ? "Merge" : "Đăng"} lỗi: ${p.error}` : p.excerpt}</span>
       </button>
       <a href={p.url ?? p.mrUrl} target="_blank" rel="noreferrer" className="relative z-10 ml-6 mt-1.5 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline">
         {p.url ? "Xem comment trên MR" : "Mở MR"}<ExternalLink className="size-3" aria-hidden="true" />
@@ -84,7 +84,7 @@ export function CommentNotifications() {
     const before = known.current;
     known.current = new Set(q.data.map((p) => p.id));
     if (!before) return;
-    const fresh = q.data.filter((p) => !before.has(p.id) && p.source === "auto");
+    const fresh = q.data.filter((p) => !before.has(p.id) && (p.source === "auto" || p.source === "merge"));
     if (fresh.length) setToasts((t) => [...fresh, ...t]);
   }, [q.data]);
   useEffect(() => {
@@ -123,15 +123,15 @@ export function CommentNotifications() {
 
   return (
     <>
-      <Button variant="ghost" size="icon" className="relative" onClick={show} aria-label={unread ? `Comment đã đăng, ${unread} mục mới` : "Comment đã đăng"}>
+      <Button variant="ghost" size="icon" className="relative" onClick={show} aria-label={unread ? `Việc app đã làm, ${unread} mục mới` : "Việc app đã làm"}>
         <Bell />
         {unread > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="gap-0 overflow-y-auto">
           <div className="flex flex-col gap-1 p-4">
-            <SheetTitle>Comment đã đăng</SheetTitle>
-            <SheetDescription>Những gì app đã nói trên MR, mới nhất trước</SheetDescription>
+            <SheetTitle>Việc app đã làm</SheetTitle>
+            <SheetDescription>Comment đã đăng và MR đã tự merge, mới nhất trước</SheetDescription>
           </div>
           <div className="flex flex-col gap-4 px-4 pb-6">
             {q.isError && <p className="text-sm text-danger-fg">Không tải được danh sách.</p>}
@@ -171,7 +171,7 @@ export function CommentNotifications() {
           <div className="flex items-start gap-2">
             {toasts.some((p) => p.error) ? <TriangleAlert className="mt-0.5 size-4 flex-none text-danger-fg" aria-hidden="true" /> : <MessageSquareText className="mt-0.5 size-4 flex-none text-primary" aria-hidden="true" />}
             <p className="min-w-0 flex-1 text-sm font-medium">
-              {toasts.length === 1 ? (toasts[0]!.error ? "Đăng comment lỗi" : "Vừa đăng comment") : `Vừa xử lý comment cho ${toasts.length} MR`}
+              {toasts.length > 1 ? `App vừa tự xử lý ${toasts.length} MR` : toasts[0]!.source === "merge" ? (toasts[0]!.error ? "Tự merge lỗi" : "Vừa tự merge") : toasts[0]!.error ? "Đăng comment lỗi" : "Vừa đăng comment"}
             </p>
             <button type="button" onClick={() => setToasts([])} aria-label="Đóng thông báo" className="rounded text-muted-foreground hover:text-foreground"><X className="size-4" /></button>
           </div>

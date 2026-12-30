@@ -153,6 +153,8 @@ export interface RepoDto {
   targetBranches: string | null;
   /** null = theo framework. */
   publishComments: boolean | null;
+  /** Tự merge MR đã đạt khi CI xanh và không còn gì chờ người. */
+  autoMerge: boolean;
   diffBudgetChars: number | null;
   lastPolledAt: string | null;
   /** Tóm tắt webhook (null nếu chưa có dữ liệu). */

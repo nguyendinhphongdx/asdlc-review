@@ -37,6 +37,7 @@ import type { ChatStep } from "../modules/reviewer/index.js";
 import { createChatCommand } from "./workflows/chat-command.js";
 import { createHandleScmEvent } from "./workflows/handle-event.js";
 import { POLL_QUEUE, REVIEW_QUEUE } from "./workflows/mappers.js";
+import { createAutoMerge } from "./workflows/auto-merge.js";
 import { createInbox } from "./inbox.js";
 import { createStopOutdated } from "./workflows/supersede.js";
 import { createRegisterRepo } from "./workflows/register-repo.js";
@@ -106,7 +107,8 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
   const requestReview = createRequestReview(modules, log.child("request"), progress);
   const runControl = createRunControl();
   const stopOutdated = createStopOutdated(modules, runControl, progress, log.child("review"));
-  const inbox = createInbox(modules, requestReview, log.child("poll"), stopOutdated);
+  const autoMerge = createAutoMerge(modules, log.child("merge"));
+  const inbox = createInbox(modules, requestReview, log.child("poll"), stopOutdated, autoMerge.waiting);
   const reviewActions = createReviewActions(modules, log.child("review"), runControl, progress);
   const agentTools = createAgentTools(modules, { postSummary: reviewActions.postComment });
   const frameworkTools = createFrameworkTools(modules);
@@ -154,11 +156,16 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
       modules.queue.process(REVIEW_QUEUE, workflows.reviewMergeRequest as never);
       void inbox.sync({ review: false }).catch(() => undefined); // nạp sẵn hộp MR khi khởi động (không tự review)
       // Poller luôn được đăng ký (tick mỗi phút) để đổi chế độ/chu kỳ trên UI có hiệu lực ngay, không cần khởi động lại.
-      let lastPoll = 0;
+      let lastPoll = 0, lastMerge = 0;
       modules.queue.process(POLL_QUEUE, (async () => {
         // Run treo quá lâu (quá hạn của provider) cũng coi là lỗi.
         await modules.reviews.failStale({ olderThanMs: 45 * 60_000, statuses: ["running", "queued"], reason: "Quá hạn: lần review chạy quá 45 phút không kết thúc." }).catch(() => 0);
         const s = await settings.snapshot();
+        // Tự merge quét theo chu kỳ ở cả chế độ webhook: pipeline xong không có sự kiện nào báo về.
+        if (Date.now() - lastMerge >= s.pollIntervalMin * 60_000 - 5_000) {
+          lastMerge = Date.now();
+          await autoMerge.sweep().catch((err) => log.warn("tự merge lỗi", { err: String(err).slice(0, 200) }));
+        }
         if (s.triggerMode !== "polling" || Date.now() - lastPoll < s.pollIntervalMin * 60_000 - 5_000) return;
         lastPoll = Date.now();
         await inbox.sync({ review: true });

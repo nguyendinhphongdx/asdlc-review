@@ -124,7 +124,7 @@ const commented = new Set(); // run đã báo "đăng comment" thì khỏi báo 
 let pending = [];
 let flushTimer;
 function onComment(ev) {
-  if (ev.source !== "auto") return;
+  if (ev.source !== "auto" && ev.source !== "merge") return;
   if (ev.runId) commented.add(ev.runId);
   pending.push(ev);
   flushTimer ??= setTimeout(() => void flushComments(), 8000);
@@ -139,10 +139,10 @@ async function flushComments() {
   const failed = batch.filter((e) => e.failed).length;
   if (batch.length > 3 || mine.length < batch.length) {
     const who = [...new Set(mine.map((p) => p.author))].slice(0, 4).join(", ");
-    return notify(`Đã tự đăng comment lên ${batch.length - failed} MR${failed ? `, ${failed} MR đăng lỗi` : ""}`, who ? `Tác giả: ${who}…` : "Mở app để xem danh sách", "/?comments=1");
+    return notify(`App vừa tự xử lý ${batch.length - failed} MR (comment, merge)${failed ? `, ${failed} MR lỗi` : ""}`, who ? `Tác giả: ${who}…` : "Mở app để xem danh sách", "/?comments=1");
   }
   for (const p of mine) {
-    notify(p.error ? `Đăng comment lỗi: !${p.iid}` : `Đã đăng comment lên !${p.iid}`, `${p.title}\n${p.repo} · @${p.author}${p.score != null ? ` · ${p.score} điểm` : ""}${p.issues ? ` · ${p.issues} vấn đề` : ""}`, p.runId ? `/reviews/${p.runId}` : "/?comments=1");
+    notify(p.source === "merge" ? (p.error ? `Tự merge lỗi: !${p.iid}` : `Đã tự merge !${p.iid}`) : p.error ? `Đăng comment lỗi: !${p.iid}` : `Đã đăng comment lên !${p.iid}`, `${p.title}\n${p.repo} · @${p.author}${p.score != null ? ` · ${p.score} điểm` : ""}${p.issues ? ` · ${p.issues} vấn đề` : ""}`, p.runId ? `/reviews/${p.runId}` : "/?comments=1");
   }
 }
 /** Lượt review chạy ngầm vừa vào hàng đợi. Gộp như comment để quét cả repo không bắn hàng loạt. */

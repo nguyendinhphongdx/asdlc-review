@@ -3,7 +3,7 @@ import type { AreaReportDto, MrKind, OverviewBlock, RunActivityEntry, FileReview
 import type { UsageTaskKind } from "@mrd/contracts";
 import type { Grade, RunStatus, ReviewTrigger, Verdict } from "@mrd/contracts";
 
-export interface CommentPostInput { mrId: string; runId?: string | null; source: "auto" | "manual" | "agent"; url?: string | null; inlineCount?: number; excerpt: string; error?: string | null }
+export interface CommentPostInput { mrId: string; runId?: string | null; source: "auto" | "manual" | "agent" | "merge"; url?: string | null; inlineCount?: number; excerpt: string; error?: string | null }
 /** Dòng nhật ký kèm thông tin MR; tên repo do tầng app ghép. */
 export type CommentPostRecord = Omit<CommentPostDto, "repo">;
 

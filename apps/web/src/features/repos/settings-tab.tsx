@@ -52,6 +52,9 @@ export function RepoSettings({ repo }: { repo: RepoDto }) {
             <option value="default">Theo framework</option><option value="yes">Luôn đăng</option><option value="no">Không đăng</option>
           </select>
         </Row>
+        <Row label="Tự động merge" hint="Merge MR đã đạt khi: review đúng commit mới nhất, không còn lỗi nghiêm trọng, không sót file, pipeline xanh, đủ phê duyệt và không còn comment chờ. MR đánh dấu quan trọng thì luôn để bạn merge. AI có thể bỏ sót lỗi, nên chỉ bật cho repo bạn chấp nhận merge không qua người đọc.">
+          {check("Tự động merge", repo.autoMerge, (v) => { if (!v || window.confirm(`Bật tự merge cho ${repo.fullPath}? App sẽ merge MR đạt mà không hỏi lại, kể cả MR đang mở đã đạt từ trước.`)) save.mutate({ autoMerge: v }); })}
+        </Row>
         <Row label="Provider AI" hint="Công cụ AI dùng để review repo này.">
           <select aria-label="Provider AI" className={SELECT} value={repo.provider ?? ""} onChange={(e) => save.mutate({ provider: (e.target.value || null) as Patch["provider"] })}>
             <option value="">Theo cài đặt chung</option>

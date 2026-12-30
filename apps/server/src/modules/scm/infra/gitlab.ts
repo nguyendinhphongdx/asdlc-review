@@ -10,8 +10,21 @@ interface GlMr {
   diff_refs: { base_sha: string; head_sha: string; start_sha: string } | null;
   squash?: boolean;
   has_conflicts?: boolean;
+  merge_status?: string;
+  detailed_merge_status?: string;
+  head_pipeline?: { status: string } | null;
 }
 interface GlProject { id: number; path_with_namespace: string; web_url: string; http_url_to_repo: string; default_branch: string | null }
+
+const GITLAB_WAIT: Record<string, string> = { ci_still_running: "pipeline đang chạy", ci_must_pass: "pipeline chưa đạt", not_approved: "chưa đủ phê duyệt", discussions_not_resolved: "còn luồng chưa giải quyết", need_rebase: "cần rebase", conflict: "đang xung đột", requested_changes: "có người yêu cầu sửa", draft_status: "đang là nháp", checking: "GitLab đang kiểm tra", unchecked: "GitLab đang kiểm tra" };
+
+/** Chỉ cho merge khi GitLab báo merge được VÀ pipeline của commit đầu (nếu có) đã xanh, kể cả khi dự án không bắt buộc. */
+function gitlabBlocker(mr: GlMr): string | null {
+  const ci = mr.head_pipeline?.status;
+  if (ci && ci !== "success") return ["created", "pending", "running", "preparing", "waiting_for_resource", "scheduled"].includes(ci) ? "pipeline đang chạy" : `pipeline ${ci === "failed" ? "lỗi" : `ở trạng thái ${ci}`}`;
+  const s = mr.detailed_merge_status ?? (mr.merge_status === "can_be_merged" ? "mergeable" : mr.merge_status);
+  return s === "mergeable" ? null : GITLAB_WAIT[s ?? ""] ?? `GitLab chưa cho merge (${s ?? "không rõ"})`;
+}
 
 export class GitLabClient implements PlatformClient {
   private baseUrl: string;
@@ -62,6 +75,7 @@ export class GitLabClient implements PlatformClient {
       authorName: mr.author.name,
       squash: Boolean(mr.squash),
       conflicts: Boolean(mr.has_conflicts),
+      mergeBlocker: gitlabBlocker(mr),
       state: mr.state === "merged" ? "merged" : mr.state === "opened" ? "opened" : "closed",
       draft: isDraft(mr.draft ?? mr.work_in_progress, mr.title),
       createdAt: new Date(mr.created_at),

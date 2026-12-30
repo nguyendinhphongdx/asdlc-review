@@ -30,6 +30,8 @@ export interface MrInfo {
   squash?: boolean;
   /** Nhánh nguồn đang xung đột với nhánh đích. */
   conflicts?: boolean;
+  /** Lý do nền tảng chưa cho merge (CI, phê duyệt...); null = merge được; undefined = không rõ (coi như chưa). */
+  mergeBlocker?: string | null;
 }
 
 export interface MergeOptions { squash?: boolean }

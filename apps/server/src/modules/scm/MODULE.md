@@ -27,3 +27,4 @@ Không cần port.
 
 ## Đóng MR và xung đột
 `closeMergeRequest` đóng MR không merge (caller phải xác nhận với người dùng). `MrInfo.conflicts` / `DiscoverMr.conflicts` cho biết nhánh đang xung đột; GitLab tính lười nên danh sách MR mở yêu cầu tính lại (`with_merge_status_recheck`).
+- `MrInfo.mergeBlocker`: lý do nền tảng chưa cho merge (CI, phê duyệt...), `null` = merge được; dùng cho tự merge ở `app/`.

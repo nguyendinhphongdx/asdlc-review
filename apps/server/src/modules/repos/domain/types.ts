@@ -12,6 +12,7 @@ export interface RepoDto {
   skipDrafts: boolean | null;
   targetBranches: string | null;
   publishComments: boolean | null;
+  autoMerge: boolean;
   diffBudgetChars: number | null;
   lastPolledAt: Date | null;
 }
@@ -30,6 +31,7 @@ export interface RepoPatch {
   skipDrafts?: boolean | null;
   targetBranches?: string | null;
   publishComments?: boolean | null;
+  autoMerge?: boolean;
   diffBudgetChars?: number | null;
 }
 

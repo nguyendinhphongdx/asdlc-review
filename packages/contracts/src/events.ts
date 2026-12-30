@@ -16,7 +16,7 @@ export interface DomainEvents {
   /** Người dùng đã dừng run. */
   "reviews.run.cancelled": { runId: string; mrId: string };
   /** App vừa đăng comment lên MR (`failed`: đăng lỗi). */
-  "reviews.comment.recorded": { id: string; runId: string | null; source: "auto" | "manual" | "agent"; failed: boolean };
+  "reviews.comment.recorded": { id: string; runId: string | null; source: "auto" | "manual" | "agent" | "merge"; failed: boolean };
   "identity.member.changed": { memberId: string };
   "repos.repo.changed": { repoId: string };
   "settings.changed": { keys: string[] };

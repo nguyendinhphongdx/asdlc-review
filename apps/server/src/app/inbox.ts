@@ -21,7 +21,7 @@ const MERGED_DAYS = 14;
  * danh sách trả ra mọi MR đang mở kèm nhóm việc. `sync({ review })` chỉ tự xếp hàng
  * review khi `review = true` (chế độ polling) và repo bật tự động review.
  */
-export function createInbox(m: Modules, requestReview: RequestReview, log: Logger, stopOutdated?: StopOutdated) {
+export function createInbox(m: Modules, requestReview: RequestReview, log: Logger, stopOutdated?: StopOutdated, mergeWaiting?: (repoId: string, iid: number) => string | undefined) {
   const cache = new Map<string, Cached>();
   let polledAt: Date | null = null;
   let errors: InboxDto["errors"] = [];
@@ -193,6 +193,8 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
           const live = run && run.status !== "skipped" ? run : null;
           const outcome = live?.status === "succeeded" ? await outcomeOf(rec!.id, mr.headSha) : { severe: 0, passed: false };
           const t = triage({ run: live && { ...live, passed: outcome.passed }, reviewedBefore, willAutoReview: autoPolling && repo.autoReview, skipped });
+          const merge = outcome.passed ? mergeWaiting?.(repoId, mr.iid) : undefined;
+          if (merge) t.reason = `${t.reason} · tự merge đợi: ${merge}`;
           const wait = waiting.get(`${repoId}:${mr.iid}`);
           if (!live && !skipped && wait?.head === mr.headSha && autoPolling && repo.autoReview) t.reason = `Đợi MR yên, tự review sau ~${Math.max(1, Math.ceil((wait.until - Date.now()) / 60_000))} phút`;
           items.push({ ...base(repoId, c.repoPath, mr), ...t, authorReplies: replies.get(`${repoId}:${mr.iid}`)?.count ?? 0, severe: outcome.severe, runId: live?.id, steps: stepsOf(live, false), ...(live && (live.status === "queued" || live.status === "running") && live.stage ? { stage: live.stage } : {}), ...(live?.status === "failed" ? { error: live.error ?? undefined } : {}) });
