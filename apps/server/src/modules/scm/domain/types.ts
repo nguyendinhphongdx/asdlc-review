@@ -53,7 +53,7 @@ export interface ParsedMrUrl {
   iid: number;
 }
 
-export type ScmEventKind = "mr_opened" | "mr_updated" | "mr_merged" | "mr_closed" | "review_requested";
+export type ScmEventKind = "mr_opened" | "mr_updated" | "mr_merged" | "mr_closed" | "mr_commented" | "review_requested";
 
 export interface ScmEvent {
   platform: Platform;

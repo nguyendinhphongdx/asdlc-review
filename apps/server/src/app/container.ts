@@ -38,6 +38,7 @@ import { createChatCommand } from "./workflows/chat-command.js";
 import { createHandleScmEvent } from "./workflows/handle-event.js";
 import { POLL_QUEUE, REVIEW_QUEUE } from "./workflows/mappers.js";
 import { createInbox } from "./inbox.js";
+import { createStopOutdated } from "./workflows/supersede.js";
 import { createRegisterRepo } from "./workflows/register-repo.js";
 import { createRequestReview } from "./workflows/request-review.js";
 import { createProgressHub } from "./progress.js";
@@ -103,8 +104,9 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
   const app: AppSettings = { publicUrl: config.PUBLIC_URL, contextBudgetChars: config.CONTEXT_BUDGET_CHARS, diffBudgetChars: config.DIFF_BUDGET_CHARS, botMention: config.BOT_MENTION };
   const progress = createProgressHub(events);
   const requestReview = createRequestReview(modules, log.child("request"), progress);
-  const inbox = createInbox(modules, requestReview, log.child("poll"));
   const runControl = createRunControl();
+  const stopOutdated = createStopOutdated(modules, runControl, progress, log.child("review"));
+  const inbox = createInbox(modules, requestReview, log.child("poll"), stopOutdated);
   const reviewActions = createReviewActions(modules, log.child("review"), runControl, progress);
   const agentTools = createAgentTools(modules, { postSummary: reviewActions.postComment });
   const frameworkTools = createFrameworkTools(modules);
@@ -112,7 +114,7 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
   const workflows = {
     requestReview,
     reviewMergeRequest: createReviewMergeRequest(modules, app, log.child("review"), progress, runControl),
-    handleScmEvent: createHandleScmEvent(modules, requestReview, log.child("event")),
+    handleScmEvent: createHandleScmEvent(modules, requestReview, log.child("event"), stopOutdated),
     chatCommand: createChatCommand(modules, requestReview, { publicUrl: config.PUBLIC_URL }),
     registerRepo: createRegisterRepo(modules),
     agentChat: createAgentChat(modules, requestReview, log.child("agent"), agentTools, `http://127.0.0.1:${config.PORT}`, chatLive),

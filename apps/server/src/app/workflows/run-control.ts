@@ -14,10 +14,10 @@ export function createRunControl() {
       live.delete(runId);
     },
     /** true nếu run đang chạy ở đây và đã được ra lệnh dừng; false nếu không có (đang xếp hàng hoặc ở tiến trình khác). */
-    abort(runId: string): boolean {
+    abort(runId: string, reason?: string): boolean {
       const c = live.get(runId);
       if (!c) return false;
-      c.abort();
+      c.abort(reason);
       return true;
     },
   };

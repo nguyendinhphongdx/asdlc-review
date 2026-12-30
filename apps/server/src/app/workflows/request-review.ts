@@ -60,6 +60,7 @@ export function createRequestReview(m: Modules, log: Logger, hub?: ProgressHub) 
       const rec = await m.reviews.findMr(repo.id, input.iid);
       const last = rec ? await m.reviews.latestRunByHead(rec.id, mr.headSha) : null;
       if (last?.status === "failed") return { status: "skipped", reason: "lần review trước ở commit này đã lỗi (bấm Review lại để thử lại)" };
+      if (last?.status === "cancelled") return { status: "skipped", reason: "bạn đã dừng review ở commit này (bấm Review lại để chạy)" };
     }
 
     // Tạo MR + run ở trạng thái "chờ" NGAY (trước khi worker nhận việc) để UI thấy được và cập nhật theo thời gian thực.

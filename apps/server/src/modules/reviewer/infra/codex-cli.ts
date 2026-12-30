@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { ModuleError } from "../../../kernel/errors.js";
 import { run } from "../../../kernel/exec.js";
-import { createCodexEventReader } from "../domain/codex-events.js";
+import { codexActivity, createCodexEventReader } from "../domain/codex-events.js";
 import { explainCodexFailure, isModelRejected, normalizeCodexModel } from "../domain/codex-errors.js";
 import { REVIEW_JSON_SCHEMA } from "../domain/schema.js";
 import type { Provider, ProviderDescriptor } from "../domain/types.js";
@@ -70,7 +70,7 @@ export function codexCliProvider(o: CodexCliOptions): Provider {
         const schemaFile = path.join(tmp, "schema.json");
         const outFile = path.join(tmp, "out.json");
         await writeFile(schemaFile, JSON.stringify(schema ?? REVIEW_JSON_SCHEMA));
-        const exec = (m: string) => run(o.bin, ["exec", "-s", "read-only", "-C", workdir, "--skip-git-repo-check", "--ephemeral", "--output-schema", schemaFile, "-o", outFile, ...(m ? ["-m", m] : []), "-"], { cwd: workdir, input: `${system}\n\n${user}`, timeoutMs: o.timeoutMs, allowFailure: true, onStdoutLine: (l) => onActivity?.({ kind: "ai", message: l.replace(/\s+/g, " ").slice(0, 240) }), ...(signal ? { signal } : {}) });
+        const exec = (m: string) => run(o.bin, ["exec", "-s", "read-only", "-C", workdir, "--skip-git-repo-check", "--ephemeral", "--json", "--output-schema", schemaFile, "-o", outFile, ...(m ? ["-m", m] : []), "-"], { cwd: workdir, input: `${system}\n\n${user}`, timeoutMs: o.timeoutMs, allowFailure: true, onStdoutLine: (l) => { const a = codexActivity(l); if (a) onActivity?.(a); }, ...(signal ? { signal } : {}) });
         const res = await exec(mdl);
         const text = await readFile(outFile, "utf8").catch(() => "");
         if (!text.trim()) {

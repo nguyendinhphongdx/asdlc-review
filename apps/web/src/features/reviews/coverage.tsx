@@ -77,7 +77,7 @@ export function RuleChecklist({ checks }: { checks: RuleCheckDto[] }) {
 const KIND: Record<string, string> = { asdlc: "Cấu hình ASDLC", instructions: "Hướng dẫn cho agent (AGENTS/CLAUDE…)", docs: "Tài liệu", skills: "Skills / lệnh", agents: "Subagent", config: "Cấu hình lint/build" };
 const fmtKb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`);
 
-/** Mọi file harness của repo được nạp vào review: nạp đủ hay không, AI có dẫn chiếu không. */
+/** Mọi file harness của repo: cái nào vào prompt, cái nào AI đã tự mở. */
 export function HarnessLoad({ load }: { load: HarnessLoadDto | null }) {
   const groups = useMemo(() => {
     const m = new Map<string, HarnessLoadDto["items"]>();
@@ -88,11 +88,16 @@ export function HarnessLoad({ load }: { load: HarnessLoadDto | null }) {
   const loaded = load.items.filter((i) => i.loaded).length;
   const bad = load.items.filter((i) => !i.loaded || i.truncated);
   const cited = load.items.filter((i) => i.cited).length;
+  // Review cũ không ghi cách file tới AI: chỉ nói được là app đã đọc từ repo.
+  const known = load.items.some((i) => i.sent);
+  const tracked = load.items.some((i) => i.opened !== undefined);
+  const inline = load.items.filter((i) => i.sent === "inline").length;
+  const opened = load.items.filter((i) => i.opened).length;
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Harness đã nạp <span className="font-normal text-muted-foreground">({loaded}/{load.items.length} file · {fmtKb(load.loadedChars)} · AI dẫn chiếu {cited})</span></CardTitle>
-        <CardDescription>Framework là bộ chuẩn chung; ngoài ra app tự nhận diện luật riêng của repo theo tên file và theo liên kết giữa các tài liệu, không bắt repo theo cấu trúc cố định, và nạp đầy đủ. AI còn tự khám phá thêm khi review. Quét {load.totalRepoFiles} file.</CardDescription>
+        <CardTitle>Harness của repo <span className="font-normal text-muted-foreground">({known ? `${inline} trong prompt${tracked ? ` · AI tự mở ${opened}` : ""} · ${load.items.length} file tìm thấy` : `${loaded}/${load.items.length} file · ${fmtKb(load.loadedChars)}`} · AI tự khai {cited})</span></CardTitle>
+        <CardDescription>{!known ? "Review này chưa ghi lại file nào vào prompt, file nào AI đã mở. Review lại để có." : tracked ? "File hướng dẫn được chép thẳng vào prompt; các file khác AI chỉ nhận đường dẫn và tự mở khi thấy cần. “AI đã mở” lấy từ nhật ký công cụ; “AI tự khai” là AI nói đã dựa vào, chưa được kiểm chứng." : "Model này không đọc được repo nên nội dung file được chép hết vào prompt."} Quét {load.totalRepoFiles} file.</CardDescription>
       </CardHeader>
       <CardContent>
         {bad.length > 0 && <p role="alert" className="mb-3 rounded-lg border border-warning bg-warning-bg px-3.5 py-2.5 text-[13px] text-warning-fg">{bad.length} file chưa nạp đủ: {bad.slice(0, 3).map((b) => b.path).join(", ")}{bad.length > 3 ? ` +${bad.length - 3}` : ""}. Xem lý do ở danh sách bên dưới.</p>}
@@ -105,8 +110,11 @@ export function HarnessLoad({ load }: { load: HarnessLoadDto | null }) {
                   <span className="min-w-0 flex-1 break-all font-mono">{i.path}</span>
                   <span className="tabular-nums text-muted-foreground">{fmtKb(i.size)}</span>
                   {i.via && <span className="text-muted-foreground" title={`Tìm thấy qua liên kết từ ${i.via}`}>← {i.via.split("/").pop()}</span>}
-                  {i.cited && <Badge variant="info">AI dẫn chiếu</Badge>}
-                  {!i.loaded ? <Badge variant="danger" title={i.reason}>Chưa nạp</Badge> : i.truncated ? <Badge variant="warning" title={i.reason}>Bị cắt</Badge> : <Badge variant="success">Nạp đủ</Badge>}
+                  {i.cited && <Badge variant="secondary">AI tự khai</Badge>}
+                  {i.opened && <Badge variant="success">AI đã mở</Badge>}
+                  {i.sent === "inline" && <Badge variant="info">Trong prompt</Badge>}
+                  {i.sent === "listed" && !i.opened && <Badge variant="secondary">Chỉ liệt kê</Badge>}
+                  {!i.loaded ? <Badge variant="danger" title={i.reason}>Chưa nạp</Badge> : i.truncated ? <Badge variant="warning" title={i.reason}>Bị cắt</Badge> : !i.sent ? <Badge variant="success">Nạp đủ</Badge> : null}
                 </li>
               ))}
             </ul>

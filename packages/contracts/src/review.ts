@@ -67,8 +67,12 @@ export interface HarnessLoadItemDto {
   via?: string;
   /** AI nêu file này trong harnessUsed (đã tham chiếu khi review). */
   cited: boolean;
+  /** Cách file tới được AI: chép vào prompt, chỉ liệt kê đường dẫn, hoặc không gửi (không có ở review cũ). */
+  sent?: "inline" | "listed" | "none";
+  /** AI đã mở file này (theo nhật ký công cụ); không có khi provider không đọc repo hoặc review cũ. */
+  opened?: boolean;
 }
-export interface HarnessLoadDto { items: HarnessLoadItemDto[]; totalRepoFiles: number; loadedChars: number }
+export interface HarnessLoadDto { items: HarnessLoadItemDto[]; totalRepoFiles: number; loadedChars: number; promptChars?: number }
 export interface FileReviewDto {
   path: string;
   additions: number;

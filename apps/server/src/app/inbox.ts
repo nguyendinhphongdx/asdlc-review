@@ -4,7 +4,8 @@ import type { DiscoverMr } from "../modules/scm/index.js";
 import type { Modules } from "./modules.js";
 import { toDiscussionDto, unansweredByAuthor } from "./discussion.js";
 import { triage } from "./inbox-triage.js";
-import { pendingThreads } from "./workflows/thread-replies.js";
+import { commentWantsReview, latestHumanNote } from "./workflows/comment-trigger.js";
+import type { StopOutdated } from "./workflows/supersede.js";
 import { toSnapshot } from "./workflows/mappers.js";
 import { syncAvatars } from "./workflows/sync-avatars.js";
 import { matchesBranch, type RequestReview } from "./workflows/request-review.js";
@@ -19,7 +20,7 @@ const MERGED_DAYS = 14;
  * danh sách trả ra mọi MR đang mở kèm nhóm việc. `sync({ review })` chỉ tự xếp hàng
  * review khi `review = true` (chế độ polling) và repo bật tự động review.
  */
-export function createInbox(m: Modules, requestReview: RequestReview, log: Logger) {
+export function createInbox(m: Modules, requestReview: RequestReview, log: Logger, stopOutdated?: StopOutdated) {
   const cache = new Map<string, Cached>();
   let polledAt: Date | null = null;
   let errors: InboxDto["errors"] = [];
@@ -28,7 +29,7 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
   /** MR đang đợi yên trước khi tự review: đợi từ khi nào và dự kiến chạy lúc nào. */
   const waiting = new Map<string, { head: string; since: number; until: number }>();
   /** Số phản hồi chưa trả lời, tính lại chỉ khi MR có cập nhật hoặc có lần review mới. */
-  const replies = new Map<string, { stamp: string; count: number; pending: boolean }>();
+  const replies = new Map<string, { stamp: string; count: number; latest: string }>();
 
   /**
    * Tác giả hay push rồi mới viết giải thích: đợi MR yên đủ `quietMin` phút mới review.
@@ -54,17 +55,10 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
     try {
       const d = toDiscussionDto(await m.scm.listDiscussion(platform, repoPath, mr.iid), mr.authorUsername, [m.publisher.summaryMarker, m.publisher.inlineMarker]);
       const since = new Date(last.createdAt).toISOString();
-      replies.set(key, { stamp, count: unansweredByAuthor(d.notes, since), pending: pendingThreads(d.notes).some((t) => t.latest > since) });
+      replies.set(key, { stamp, count: unansweredByAuthor(d.notes, since), latest: latestHumanNote(d.notes) });
     } catch (err) {
       log.warn("poll: không đọc được comment MR", { repo: repoPath, iid: mr.iid, err: String(err).slice(0, 200) });
     }
-  };
-
-  /** Tác giả trả lời góp ý mà không push gì: nếu MR chưa đạt ngưỡng thì review lại để đáp. */
-  const awaitsAnswer = async (key: string, headSha: string, mrId: string) => {
-    if (!replies.get(key)?.pending) return false;
-    const last = (await m.reviews.listRuns({ mrId, status: "succeeded", limit: 1 })).items[0];
-    return !!last && last.headSha === headSha && last.score != null && last.score < (await m.settings.get("passScore"));
   };
 
   /**
@@ -104,7 +98,9 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
             const rec = await m.reviews.findMr(repo.id, mr.iid);
             // Commit này đã có lần chạy thì không có gì phải đợi.
             const key = `${repo.id}:${mr.iid}`;
-            const answer = !!rec && repo.publishComments !== false && (await awaitsAnswer(key, mr.headSha, rec.id));
+            // Đang review commit cũ mà MR đã đi tiếp: dừng ngay cho đỡ tốn, lượt mới chạy khi MR yên.
+            if (rec && !mr.draft && (!repo.targetBranches || matchesBranch(repo.targetBranches, mr.targetBranch))) await stopOutdated?.(rec.id, mr.headSha);
+            const answer = !!rec && (await commentWantsReview(m, rec.id, mr.headSha, replies.get(key)?.latest ?? ""));
             if ((answer || !(rec && (await m.reviews.latestRunByHead(rec.id, mr.headSha)))) && !mr.draft && !settled(key, mr, quietMin)) continue;
             const r = await requestReview({ platform, projectPath: repo.fullPath, iid: mr.iid, trigger: "poll", knownHeadSha: mr.headSha, ...(answer ? { force: true } : {}) });
             if (r.status === "queued") queued++;

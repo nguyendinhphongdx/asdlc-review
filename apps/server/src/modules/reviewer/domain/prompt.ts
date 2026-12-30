@@ -1,3 +1,4 @@
+import { inlinedHarness } from "./harness-inline.js";
 import { viewFor, type Rubric } from "@mrd/contracts";
 import { blocksPrompt } from "./blocks.js";
 import type { ReviewRequest } from "./types.js";
@@ -100,13 +101,7 @@ export function buildSharedContext(req: ReviewRequest, agentic: boolean): string
   if (agentic) {
     const core = files.filter((f) => f.kind === "asdlc" || f.kind === "instructions");
     parts.push(`# Repository harness: starting points found automatically (by file name and by following links; the repo may keep its rules anywhere). Files marked inlined appear in full after this list. Before reporting, read the other listed files whose path or topic relates to the files you are reviewing; skip the unrelated ones.\n${req.harness.discovered.map((p) => `- ${p}${core.some((c) => c.path === p) ? " (inlined)" : ""}`).join("\n") || "(none found)"}`);
-    let budget = 200_000;
-    for (const f of core) {
-      if (budget <= 0) break;
-      const c = f.content.slice(0, budget);
-      budget -= c.length;
-      parts.push(fenced(`harness_file path="${f.path}" kind="${f.kind}"${f.truncated ? ' truncated="true"' : ""}`, c));
-    }
+    for (const f of inlinedHarness(core, true)) parts.push(fenced(`harness_file path="${f.path}" kind="${f.kind}"${f.truncated ? ' truncated="true"' : ""}`, f.content));
   } else {
     parts.push(`# Repository harness (full content)\n${files.map((f) => fenced(`harness_file path="${f.path}" kind="${f.kind}"${f.truncated ? ' truncated="true"' : ""}`, f.content)).join("\n") || "(none found)"}`);
   }

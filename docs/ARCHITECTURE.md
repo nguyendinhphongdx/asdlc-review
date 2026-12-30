@@ -49,7 +49,7 @@ headless trên máy chủ (`pnpm --filter server start`) mà không phải sửa
 | GitHub | `POST /webhooks/github` | `pull_request`, `issue_comment`; xác thực HMAC `X-Hub-Signature-256` |
 | Manual | `POST /api/reviews` `{ url }` | Từ UI: dán link MR |
 | Chat | `POST /api/chat/command` `{ text, user }` | `review <url>`, `status <url>`, `leaderboard [7d|30d]`; tích hợp Slack/Telegram/Google Chat bằng một adapter mỏng gọi endpoint này |
-| Poller | BullMQ repeatable job | Dành cho desktop không nhận được webhook (NAT): quét MR mở của repo bật `autoReview`, enqueue khi `headSha` chưa được review |
+| Poller | BullMQ repeatable job | Dành cho desktop không nhận được webhook (NAT): quét MR mở của repo bật `autoReview`, enqueue khi `headSha` chưa được review; có comment mới của người thì review lại nếu MR chưa đạt ngưỡng (tối đa 4 lượt mỗi commit); commit mới thì dừng lượt đang chạy ở commit cũ |
 
 Khử trùng lặp: `jobId = <mrKey>:<headSha>`, nên cùng một commit không bị review hai lần
 (trừ khi trigger thủ công với `force`).

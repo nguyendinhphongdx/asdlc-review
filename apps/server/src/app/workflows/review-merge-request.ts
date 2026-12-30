@@ -2,6 +2,8 @@ import { authorRepliedSince, readForReview } from "../discussion.js";
 import { checkMrDescription, descriptionFindings } from "./mr-description.js";
 import { verifyEvidence } from "./evidence.js";
 import { publishReview } from "./publish-review.js";
+import { headMoved, stopReason, SUPERSEDED } from "./supersede.js";
+import { harnessReportFor, harnessSummary } from "./harness-usage.js";
 import { answerPending } from "./thread-replies.js";
 import { canBuildOn, carryOverFindings, mergeChecks } from "./incremental.js";
 import { designFindings, reviewByAreas, type AreaFlowResult } from "./review-areas.js";
@@ -63,11 +65,12 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
     const rlog = log.child(`run:${runId.slice(-6)}`);
     const signal = control?.register(runId);
 
-    const timings: Record<string, number> = {};
+    const timings: Record<string, number> = {}, toolLog: string[] = [];
     if (pre) timings.queue = waitedMs;
     let lastSave = 0;
     const emit = (st: string, level: "info" | "tool" | "ai" | "warn" | "done", message: string) => {
       hub?.emit(runId, rec.id, st, level, message);
+      if (level === "tool") toolLog.push(message); // nguyên văn (hub cắt ngắn), để biết AI đã mở file nào
       // Lưu nhật ký xuống DB định kỳ để vẫn xem được dù app dừng giữa chừng.
       if (hub && Date.now() - lastSave > 2000) { lastSave = Date.now(); void m.reviews.saveActivity(runId, hub.backlog(runId)).catch(() => undefined); }
     };
@@ -118,7 +121,8 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       if (inc) emit("review", "info", `Review tăng dần: chỉ đọc ${inc.files.length} file đổi từ commit ${inc.sinceSha.slice(0, 8)} (lần review trước); kết quả cũ của file còn lại được giữ`);
       else if (ws.incremental) emit("review", "info", `Review đầy đủ: ${replied ? "tác giả đã phản hồi, cần xét lại cả góp ý cũ" : !delta ? "bộ tiêu chí đã đổi" : !delta.files.length ? "commit mới không đổi file nào của MR" : "phần thay đổi mới quá lớn"} nên không dùng chế độ tăng dần`);
       const harness = await stage("harness", () => m.harness.load(dir, { changedFiles: files.map((f) => f.path), budgetChars: cfg.contextBudgetChars, extraDocGlobs: fw.repoConfig?.docs }));
-      emit("harness", "info", `Nạp ${harness.files.length}/${harness.load.length} file harness (${harness.files.reduce((s, f) => s + f.content.length, 0).toLocaleString("en-US")} ký tự), kho có ${harness.totalFiles} file`);
+      const agentic = m.reviewer.capabilities(provider)?.repoAccess ?? true;
+      emit("harness", "info", harnessSummary(harness, agentic));
       const harnessReport = m.harness.coverage({
         discovered: harness.discovered,
         contents: harness.files.map((f) => ({ path: f.path, kind: f.kind, content: f.content })),
@@ -127,7 +131,6 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       const analysis = await stage("analysis", () => m.analysis.analyze({ diff: ws!.diff, files, mrDescription: mr.description, ignore: fw.repoConfig?.ignore }));
       emit("analysis", "info", `Phân tích tĩnh: ${analysis.findings.length} finding`);
       const stats = { filesChanged: files.length, additions: files.reduce((s, f) => s + f.additions, 0), deletions: files.reduce((s, f) => s + f.deletions, 0) };
-
       const notebook = await m.agent.notebook(repo.id, files.map((f) => f.path));
       if (notebook.length) emit("review", "info", `Áp dụng ${notebook.length} mục bộ nhớ của repo`);
       const notes = (await m.agent.listNotes(rec.id)).map((n) => ({ author: n.author, text: n.text, createdAt: n.createdAt }));
@@ -196,7 +199,6 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       const carried = inc && previous ? carryOverFindings(previous.findings, incFiles) : [];
       const areaReport: AreaReportDto = { split: decision.split, reason: decision.reason, areas, passes: f?.passes ?? [], design: f?.design ?? null, maps: f?.maps ?? [], ...(inc ? { incremental: { sinceSha: inc.sinceSha, files: inc.files, carried: carried.length } } : {}) };
       const notReviewed = f ? f.omitted : inc ? inc.omittedFiles : ws.omittedFiles;
-
       const mrDescription = checkMrDescription({ title: mr.title, description: mr.description }, fw.rubric.mrDescription);
       if (mrDescription.docs.length) emit("review", mrDescription.missingRequired ? "warn" : "info", mrDescription.missingRequired ? `Mô tả MR thiếu ${mrDescription.missingRequired} tài liệu bắt buộc: ${mrDescription.docs.filter((d) => d.required && !d.found).map((d) => d.kind).join(", ")}` : "Mô tả MR đủ tài liệu bắt buộc theo chuẩn của framework");
       const overview = (fw.rubric.overview?.sections ?? []).filter((s) => s.enabled).flatMap((s) => {
@@ -213,6 +215,8 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       const aiFindings = main.findings;
       let findings: Finding[] = [...analysis.findings, ...descriptionFindings(mrDescription, fw.rubric.mrDescription, fw.rubric.categories[0]?.id ?? "scope"), ...(f ? [...byArea.findings, ...designFindings(f.design, fw.rubric, [...analysis.findings, ...byArea.findings, ...aiFindings])] : []), ...carried, ...aiFindings];
       // Tác giả đã phản hồi trong luồng: đọc, đối chiếu code và soạn câu trả lời. Đã đạt ngưỡng thì dừng, không đôi co thêm.
+      if ((job.trigger === "poll" || job.trigger === "webhook") && repo.autoReview && (await headMoved(m, mr))) control?.abort(runId, SUPERSEDED);
+      signal?.throwIfAborted(); // dừng ở đây thì không đăng kết quả của commit cũ
       const publishComments = repo.publishComments ?? fw.rubric.publish.comments;
       const answered = await answerPending({
         m, pending: publishComments ? pending : [], findings, rubric: fw.rubric, changedLines: analysis.changedLines, signal, emit: (level, msg) => emit("review", level, msg),
@@ -226,12 +230,9 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       const score = await stage("score", () => m.scoring.score({ rubric: fw.rubric, findings, changedLines: analysis.changedLines }));
       const passed = score.total >= (await m.settings.get("passScore"));
       const scored = findings.map((f, i) => ({ ...f, deduction: score.deductions[i] ?? 0 }));
-
-      const cited = new Set(ai.review.harnessUsed);
-      const harnessLoad = {
-        items: harness.load.map((h) => ({ path: h.path, kind: h.kind, size: h.size, chars: h.chars, loaded: h.loaded, truncated: h.truncated, reason: h.reason, via: h.via, cited: cited.has(h.path) })),
-        totalRepoFiles: harness.totalFiles, loadedChars: harness.files.reduce((s, f) => s + f.content.length, 0),
-      };
+      const harnessLoad = harnessReportFor({ harness, agentic, messages: toolLog, dir, cited: ai.review.harnessUsed });
+      const opened = harnessLoad.items.filter((x) => x.opened).map((x) => x.path);
+      if (agentic) emit("review", "info", `AI đã mở ${opened.length} file harness${opened.length ? `: ${opened.slice(0, 5).join(", ")}${opened.length > 5 ? "…" : ""}` : ""}`);
       const mrKind = ai.mrKind ?? (inc ? previous?.mrKind : null) ?? hintKind;
       if (ai.mrKindChanged) emit("review", "info", `Loại MR: ${hintKind} → AI đổi thành ${mrKind}${ai.mrKindReason ? ` (${ai.mrKindReason})` : ""}`);
       else emit("review", "info", `Loại MR: ${mrKind}${kindLocked ? " (cố định theo file)" : " (AI đồng ý)"}`);
@@ -244,18 +245,16 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       const ruleChecks = m.scoring.checklist(fw.rubric, inc && previous ? mergeChecks(previous.ruleChecks, ai.review.checks) : ai.review.checks, findings);
       const omitted = new Set(notReviewed);
       const fileList = ws.numstat.map((n) => ({ path: n.file, additions: n.additions, deletions: n.deletions, binary: n.binary, reviewed: !omitted.has(n.file) }));
-
       const baseSummary = inc ? `Cập nhật so với lần review trước (\`${inc.sinceSha.slice(0, 8)}\`, ${inc.files.length} file mới): ${ai.review.summary}` : ai.review.summary;
       const summary = fw.repoConfigError ? `${baseSummary}\n\n⚠️ ${fw.repoConfigError}` : baseSummary;
       const report: ReviewReport = {
         mr: { title: mr.title, iid: mr.iid, webUrl: mr.webUrl, author: mr.authorUsername, sourceBranch: mr.sourceBranch, targetBranch: mr.targetBranch, headSha: mr.headSha },
         score, summary, intent: ai.review.intent, strengths: ai.review.strengths, findings: scored,
         stats: { ...stats, durationSec: Math.round((Date.now() - started) / 1000) },
-        harnessFiles: ai.review.harnessUsed.length ? ai.review.harnessUsed : harness.files.map((f) => f.path),
+        harnessFiles: [...new Set([...ai.review.harnessUsed, ...opened])], // không có thì để trống, không nhận vơ cả kho
         frameworkLabel: `${fw.rubric.name} v${fw.rubric.version}`, provider, dashboardUrl: `${cfg.publicUrl}/reviews/${runId}`, language: fw.rubric.language,
         omittedFiles: notReviewed,
       };
-
       emit("score", "info", `Điểm ${score.total} · hạng ${score.grade} · ${score.verdict}${score.gates.length ? ` · cổng: ${score.gates.map((g) => g.id).join(", ")}` : ""}`);
       let commentUrl: string | undefined;
       let inlineCount = 0;
@@ -281,9 +280,10 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       rlog.info("hoàn tất review", { iid: mr.iid, score: score.total, grade: score.grade, findings: findings.length, ms: Date.now() - started });
     } catch (err) {
       if (signal?.aborted) {
-        emit("review", "warn", "Đã dừng theo yêu cầu của người dùng");
-        rlog.info("review bị người dùng dừng", { iid: mr.iid, ms: Date.now() - started });
-        await m.reviews.cancelRun(runId, "Đã dừng bởi người dùng", hub?.backlog(runId));
+        const why = stopReason(signal);
+        emit("review", "warn", why);
+        rlog.info("review bị dừng", { iid: mr.iid, why, ms: Date.now() - started });
+        await m.reviews.cancelRun(runId, why, hub?.backlog(runId));
         return;
       }
       const e = err instanceof ModuleError ? err : new ModuleError("app", "internal", String((err as Error)?.message ?? err), err);

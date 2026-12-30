@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createCodexEventReader } from "../domain/codex-events.js";
+import { codexActivity, createCodexEventReader } from "../domain/codex-events.js";
 
 // Mẫu rút từ đầu ra thật của `codex exec --json` (0.179).
 const SAMPLE = [
@@ -44,4 +44,10 @@ describe("createCodexEventReader", () => {
     r.feed('{"type":"turn.failed","error":{"message":"rate limit"}}');
     assert.equal(r.error, "rate limit");
   });
+});
+
+it("lấy lệnh Codex đã chạy làm nhật ký, bỏ câu trả lời JSON cuối", () => {
+  assert.deepEqual(codexActivity('{"type":"item.started","item":{"id":"c","type":"command_execution","command":"bash -lc \'cat docs/a.md\'"}}'), { kind: "tool", message: "Chạy: bash -lc 'cat docs/a.md'" });
+  assert.equal(codexActivity('{"type":"item.completed","item":{"type":"agent_message","text":"{\\"summary\\":1}"}}'), null);
+  assert.equal(codexActivity("không phải JSON"), null);
 });

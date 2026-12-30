@@ -63,8 +63,8 @@ export function parseGitLabWebhook(headers: Headers, payload: unknown, mention: 
   }
   if (kind === "note" && obj(body.object_attributes).noteable_type === "MergeRequest") {
     const note = String(obj(body.object_attributes).note ?? "");
-    if (!isReviewCommand(note, mention)) return null;
-    return { platform: "gitlab", projectPath: project, iid: Number(obj(body.merge_request).iid), kind: "review_requested", actor: obj(body.user).username };
+    if (obj(body.object_attributes).system) return null;
+    return { platform: "gitlab", projectPath: project, iid: Number(obj(body.merge_request).iid), kind: isReviewCommand(note, mention) ? "review_requested" : "mr_commented", actor: obj(body.user).username };
   }
   return null;
 }
@@ -91,8 +91,7 @@ export function parseGitHubWebhook(headers: Headers, payload: unknown, mention: 
     }
   }
   if (event === "issue_comment" && body.action === "created" && obj(body.issue).pull_request) {
-    if (!isReviewCommand(String(obj(body.comment).body ?? ""), mention)) return null;
-    return { platform: "github", projectPath: repo, iid: Number(obj(body.issue).number), kind: "review_requested", actor: obj(body.sender).login };
+    return { platform: "github", projectPath: repo, iid: Number(obj(body.issue).number), kind: isReviewCommand(String(obj(body.comment).body ?? ""), mention) ? "review_requested" : "mr_commented", actor: obj(body.sender).login };
   }
   return null;
 }
