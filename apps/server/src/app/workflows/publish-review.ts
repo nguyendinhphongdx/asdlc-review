@@ -11,12 +11,15 @@ import { safeReply, sameSpot, type PendingThread } from "./thread-replies.js";
 export async function publishReview(i: {
   m: Pick<Modules, "scm" | "publisher">; mr: MrInfo; report: ReviewReport; rubric: Rubric; findings: Finding[]; previous: Pick<Finding, "file" | "ruleId" | "title">[];
   pending: PendingThread[]; replies: ThreadReply[]; botMention: string;
+  /** Chỉ sửa comment tổng hợp: không thêm comment theo dòng, không trả lời luồng. */
+  summaryOnly?: boolean;
 }): Promise<{ commentUrl?: string; inlineCount: number; error: string | null }> {
   const { m, mr } = i;
   let commentUrl: string | undefined;
   let inlineCount = 0;
   try {
     commentUrl = await m.scm.upsertSummaryNote(mr, m.publisher.renderSummary(i.report), m.publisher.summaryMarker);
+    if (i.summaryOnly) return { ...(commentUrl ? { commentUrl } : {}), inlineCount, error: null };
     // Không đăng lại inline cho vấn đề đã nêu ở lần review trước hoặc đang bàn trong một luồng.
     const key = (f: Pick<Finding, "file" | "ruleId" | "title">) => `${f.file}|${f.ruleId}|${f.title.toLowerCase()}`;
     const seen = new Set(i.previous.map(key));

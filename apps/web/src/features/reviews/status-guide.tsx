@@ -22,7 +22,7 @@ export const GUIDE: { bucket: InboxBucket; label: string; hint: string; rows: Ro
   ] },
   { bucket: "commented", label: "Đã comment", hint: "Đã đăng kết quả lên MR, MR còn mở", rows: [
     { reasons: ["Đã comment, chờ tác giả sửa"], meaning: "Dưới điểm đạt hoặc còn lỗi blocker.", next: "Chờ tác giả" },
-    { reasons: ["Đã comment, đạt, chờ merge"], meaning: "Từ điểm đạt trở lên, không còn blocker. App thôi trả lời; commit mới vẫn được review nhưng không đăng thêm comment nếu vẫn đạt.", next: "Merge" },
+    { reasons: ["Đã comment, đạt, chờ merge"], meaning: "Từ điểm đạt trở lên, không còn blocker. App thôi trả lời; commit mới vẫn được review; nếu vẫn đạt thì chỉ cập nhật comment tổng hợp (ghi commit đã review), không thêm comment mới.", next: "Merge" },
   ] },
   { bucket: "merged", label: "Đã merge", hint: "MR merge trong 14 ngày qua", rows: [
     { reasons: ["Đã merge"], meaning: "Đã qua bạn hoặc đã có comment.", next: "Xong" },

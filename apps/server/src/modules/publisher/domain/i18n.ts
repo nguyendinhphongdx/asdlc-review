@@ -5,6 +5,7 @@ export interface Dict {
   fixFirst: (n: number, blocking: boolean) => string; onlyMinor: string; clean: string; proof: string;
   minor: (n: number) => string; questions: string; unsure: string; suggest: string; strengths: string; pushback: string; signature: string;
   partial: (n: number) => string;
+  reviewed: (sha: string) => string;
 }
 
 const vi: Dict = {
@@ -15,6 +16,7 @@ const vi: Dict = {
   minor: (n) => `Góp ý nhỏ, không chặn merge (${n}):`, questions: "Mình muốn hỏi thêm:", unsure: "Mình chưa chắc, bạn kiểm tra lại giúp:", suggest: "Đề xuất:", strengths: "Phần làm tốt:",
   pushback: "Chỗ nào mình đọc sai ngữ cảnh, hoặc bạn có lý do để làm khác, cứ trả lời ngay dưới đây kèm lý do. Mình sẵn sàng rút góp ý đó.", signature: "AI reviewer",
   partial: (n) => `Diff lớn quá nên mình chưa đọc ${n} file`,
+  reviewed: (sha) => `Đã review đến commit \`${sha}\`.`,
 };
 const en: Dict = {
   verdict: { approve: "✅ Approved", comment: "💬 Comments", request_changes: "❌ Changes requested" },
@@ -24,5 +26,6 @@ const en: Dict = {
   minor: (n) => `Minor remarks, not blocking (${n}):`, questions: "Questions:", unsure: "Not certain, please double-check:", suggest: "Suggestion:", strengths: "Done well:",
   pushback: "If I misread the context, or you have a reason to do it differently, reply below and say why. I am happy to withdraw the point.", signature: "AI reviewer",
   partial: (n) => `The diff was too large, so I did not read ${n} file(s)`,
+  reviewed: (sha) => `Reviewed up to commit \`${sha}\`.`,
 };
 export const dict = (lang: string): Dict => (lang.startsWith("en") ? en : vi);

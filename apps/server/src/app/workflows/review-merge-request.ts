@@ -255,18 +255,18 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         omittedFiles: notReviewed,
       };
       emit("score", "info", `Điểm ${score.total} · hạng ${score.grade} · ${score.verdict}${score.gates.length ? ` · cổng: ${score.gates.map((g) => g.id).join(", ")}` : ""}`);
-      let commentUrl = quiet ? previous!.commentUrl! : undefined; // MR vẫn mang comment cũ, không coi là chưa comment
+      let commentUrl = quiet ? previous!.commentUrl! : undefined; // đăng lỗi thì MR vẫn mang comment cũ
       let inlineCount = 0;
       let publishError: string | null = null;
-      if (publishComments && !quiet) { // đã tắt, hoặc MR vẫn đạt: chỉ giữ bản nháp trong app
+      if (publishComments) { // đã tắt: chỉ giữ bản nháp trong app
         await stage("publish", async () => {
-          const out = await publishReview({ m, mr, report, rubric: fw.rubric, findings: scored, previous: previous?.findings ?? [], pending, replies: passed ? [] : answered.replies, botMention: cfg.botMention });
-          ({ commentUrl, inlineCount, error: publishError } = out);
+          const out = await publishReview({ m, mr, report, rubric: fw.rubric, findings: scored, previous: previous?.findings ?? [], pending, replies: passed ? [] : answered.replies, botMention: cfg.botMention, summaryOnly: quiet });
+          ({ commentUrl = commentUrl, inlineCount, error: publishError } = out);
           if (out.error) rlog.warn("đăng comment lỗi (kết quả vẫn được lưu)", { err: out.error.slice(0, 300) });
         });
         await m.reviews.recordComment({ mrId: rec.id, runId, source: "auto", url: commentUrl, inlineCount, excerpt: ai.review.summary, error: publishError });
       }
-      if (quiet) emit("publish", "info", "MR đã đạt và vẫn đạt: chỉ cập nhật trong app, không đăng thêm comment");
+      if (publishComments && quiet) emit("publish", "info", "MR đã đạt và vẫn đạt: chỉ cập nhật comment tổng hợp, không thêm comment mới");
       else if (!publishComments) emit("publish", "info", "Không tự đăng comment lên MR (đã tắt ở repo hoặc framework); sửa bản nháp bên dưới rồi bấm Đăng nếu muốn");
       emit("publish", "done", "Hoàn tất review");
       await m.reviews.completeRun(runId, {

@@ -63,6 +63,7 @@ export function renderSummary(r: ReviewReport): string {
   const build = (compact: boolean) => {
     const out: string[] = [SUMMARY_MARKER];
     if (r.summary.trim()) out.push(r.summary.trim(), "");
+    out.push(t.reviewed(r.mr.headSha.slice(0, 8)), "");
     if (r.omittedFiles?.length) out.push(`${t.partial(r.omittedFiles.length)}: ${r.omittedFiles.slice(0, 10).map((f) => `\`${f}\``).join(", ")}${r.omittedFiles.length > 10 ? ", …" : ""}`, "");
 
     if (!heavy.length) out.push(light.length ? t.onlyMinor : t.clean, "");
