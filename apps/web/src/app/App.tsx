@@ -1,4 +1,4 @@
-import { BarChart3, Coins, FileText, FolderGit2, GitPullRequest, ListChecks, Moon, Settings, Sun, Trophy, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, Coins, FileText, FolderGit2, GitPullRequest, ListChecks, Moon, RefreshCw, Settings, Sun, Trophy, Users, type LucideIcon } from "lucide-react";
 import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/hooks/use-theme";
@@ -9,6 +9,7 @@ import { MemberProfilePage, MembersPage } from "../features/members/index.js";
 import { OverviewPage } from "../features/overview/index.js";
 import { ReposPage } from "../features/repos/index.js";
 import { ReportsPage } from "../features/reports/index.js";
+import { SyncBadge, SyncPage } from "../features/sync/index.js";
 import { ReviewDetailPage, ReviewsPage } from "../features/reviews/index.js";
 import { UsagePage } from "../features/usage/index.js";
 import { SettingsPage, useAppVersion } from "../features/settings/index.js";
@@ -28,6 +29,7 @@ const groups: { title: string; items: Item[] }[] = [
     { to: "/repos", label: "Repository", icon: FolderGit2 },
     { to: "/framework", label: "Framework", icon: ListChecks },
     { to: "/reports", label: "Báo cáo", icon: FileText, range: true },
+    { to: "/sync", label: "Đồng bộ", icon: RefreshCw },
     { to: "/settings", label: "Cài đặt", icon: Settings },
   ] },
 ];
@@ -71,6 +73,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <span className="font-medium">{current?.label ?? "Chi tiết"}</span>
           <div className="ml-auto flex items-center gap-2">
             {current?.range && <RangePicker />}
+            <SyncBadge />
             <CommentNotifications />
             <Button variant="ghost" size="icon" onClick={toggle} aria-label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}>{dark ? <Sun /> : <Moon />}</Button>
           </div>
@@ -100,6 +103,7 @@ export function App() {
         <Route path="/repos" element={<ReposPage />} />
         <Route path="/framework" element={<FrameworkPage />} />
         <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/sync" element={<SyncPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

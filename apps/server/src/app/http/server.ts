@@ -13,6 +13,7 @@ import { registerCoachingRoutes } from "../../modules/coaching/index.js";
 import { registerFrameworkRoutes } from "../../modules/framework/index.js";
 import { registerIdentityRoutes } from "../../modules/identity/index.js";
 import { registerReposRoutes } from "../../modules/repos/index.js";
+import { registerSyncRoutes } from "../../modules/sync/index.js";
 import { registerReviewsRoutes } from "../../modules/reviews/index.js";
 import { registerSettingsRoutes } from "../../modules/settings/index.js";
 import type { Container } from "../container.js";
@@ -104,6 +105,7 @@ export async function buildServer(c: Container, opts: ServerOptions): Promise<Fa
   // ---------- module routes ----------
   registerIdentityRoutes(app, m.identity);
   registerReposRoutes(app, m.repos);
+  registerSyncRoutes(app, m.sync);
   registerConnectionRoutes(app, c, c.publicUrl);
   registerEventRoutes(app, c);
   registerFrameworkAppRoutes(app, c);

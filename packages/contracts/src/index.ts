@@ -12,3 +12,4 @@ export * from "./usage.js";
 export * from "./overview.js";
 export * from "./areas.js";
 export * from "./coaching.js";
+export * from "./sync.js";

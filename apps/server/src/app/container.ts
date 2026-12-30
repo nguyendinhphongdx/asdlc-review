@@ -37,6 +37,10 @@ import type { ChatStep } from "../modules/reviewer/index.js";
 import { createChatCommand } from "./workflows/chat-command.js";
 import { createHandleScmEvent } from "./workflows/handle-event.js";
 import { POLL_QUEUE, REVIEW_QUEUE } from "./workflows/mappers.js";
+import { hostname } from "node:os";
+import { createSyncModule } from "../modules/sync/index.js";
+import { SYNC_TABLES, syncPorts } from "./adapters/sync.js";
+import { autoPushAfter, onlyRunner } from "./workflows/sync-hooks.js";
 import { createAutoMerge } from "./workflows/auto-merge.js";
 import { createInbox } from "./inbox.js";
 import { createStopOutdated } from "./workflows/supersede.js";
@@ -81,9 +85,15 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
       timeoutMs: config.REVIEW_TIMEOUT_MIN * 60_000,
       logger: log.child("reviewer"),
     });
+  const scm = createScmModule({ gitlab: credentials.gitlab, github: credentials.github, botMention: config.BOT_MENTION });
+  const sync = createSyncModule({
+    db, tables: SYNC_TABLES, dir: () => config.dataDir, appVersion: config.APP_VERSION, hostName: hostname(),
+    ports: syncPorts({ secrets, scm: () => modules.scm, reviews, gitlabUrl: () => credentials.gitlab().baseUrl, applied: () => events.publish("settings.changed", { keys: ["*"] }) }),
+  });
   const modules: Modules = {
     secrets,
-    scm: createScmModule({ gitlab: credentials.gitlab, github: credentials.github, botMention: config.BOT_MENTION }),
+    sync,
+    scm,
     workspace: createWorkspaceModule({ reposDir: () => dirs().reposDir, runsDir: () => dirs().runsDir, keepWorktrees: config.KEEP_WORKTREES }),
     harness: createHarnessModule({ db }),
     framework: createFrameworkModule({ frameworksDir: config.frameworksDir, db }),
@@ -104,7 +114,7 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
 
   const app: AppSettings = { publicUrl: config.PUBLIC_URL, contextBudgetChars: config.CONTEXT_BUDGET_CHARS, diffBudgetChars: config.DIFF_BUDGET_CHARS, botMention: config.BOT_MENTION };
   const progress = createProgressHub(events);
-  const requestReview = createRequestReview(modules, log.child("request"), progress);
+  const requestReview = onlyRunner(modules.sync, createRequestReview(modules, log.child("request"), progress));
   const runControl = createRunControl();
   const stopOutdated = createStopOutdated(modules, runControl, progress, log.child("review"));
   const autoMerge = createAutoMerge(modules, log.child("merge"));
@@ -156,21 +166,27 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
       modules.queue.process(REVIEW_QUEUE, workflows.reviewMergeRequest as never);
       void inbox.sync({ review: false }).catch(() => undefined); // nạp sẵn hộp MR khi khởi động (không tự review)
       // Poller luôn được đăng ký (tick mỗi phút) để đổi chế độ/chu kỳ trên UI có hiệu lực ngay, không cần khởi động lại.
-      let lastPoll = 0, lastMerge = 0;
+      let lastPoll = 0, lastMerge = 0, lastSync = 0;
       modules.queue.process(POLL_QUEUE, (async () => {
         // Run treo quá lâu (quá hạn của provider) cũng coi là lỗi.
         await modules.reviews.failStale({ olderThanMs: 45 * 60_000, statuses: ["running", "queued"], reason: "Quá hạn: lần review chạy quá 45 phút không kết thúc." }).catch(() => 0);
+        // Lấy dữ liệu (và quyền chạy) mới nhất trước khi merge hay review.
+        if (Date.now() - lastSync >= 115_000) {
+          lastSync = Date.now();
+          await modules.sync.autoSync().catch((err) => log.warn("tự đồng bộ lỗi", { err: String(err).slice(0, 200) }));
+        }
         const s = await settings.snapshot();
         // Tự merge quét theo chu kỳ ở cả chế độ webhook: pipeline xong không có sự kiện nào báo về.
         if (Date.now() - lastMerge >= s.pollIntervalMin * 60_000 - 5_000) {
           lastMerge = Date.now();
-          await autoMerge.sweep().catch((err) => log.warn("tự merge lỗi", { err: String(err).slice(0, 200) }));
+          if (await modules.sync.isRunner(true)) await autoMerge.sweep().catch((err) => log.warn("tự merge lỗi", { err: String(err).slice(0, 200) }));
         }
         if (s.triggerMode !== "polling" || Date.now() - lastPoll < s.pollIntervalMin * 60_000 - 5_000) return;
         lastPoll = Date.now();
         await inbox.sync({ review: true });
       }) as never, { concurrency: 1 });
       await modules.queue.repeat(POLL_QUEUE, "poll-open-mrs", {}, 60_000);
+      autoPushAfter(events, modules.sync, log.child("sync"));
     },
     async stop() {
       await modules.queue.close();

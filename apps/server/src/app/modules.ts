@@ -13,6 +13,7 @@ import type { ReviewsApi } from "../modules/reviews/index.js";
 import type { ScmApi } from "../modules/scm/index.js";
 import type { ScoringApi } from "../modules/scoring/index.js";
 import type { SecretsApi } from "../modules/secrets/index.js";
+import type { SyncApi } from "../modules/sync/index.js";
 import type { SettingsApi } from "../modules/settings/index.js";
 import type { WorkspaceApi } from "../modules/workspace/index.js";
 
@@ -35,6 +36,7 @@ export interface Modules {
   settings: SettingsApi;
   agent: AgentApi;
   secrets: SecretsApi;
+  sync: SyncApi;
 }
 
 export interface AppSettings {
