@@ -80,7 +80,17 @@ if (mac) {
   cpSync(path.join(outDir, "ASDLC Review.app"), path.join(dmgDir, "ASDLC Review.app"), { recursive: true, verbatimSymlinks: true });
   execFileSync("ln", ["-s", "/Applications", path.join(dmgDir, "Applications")]);
   const dmg = `out/ASDLC-Review-${osName}-${arch}.dmg`;
-  execFileSync("hdiutil", ["create", "-volname", "ASDLC Review", "-srcfolder", dmgDir, "-ov", "-format", "UDZO", dmg], { stdio: "inherit" });
+  // Máy build của GitHub thỉnh thoảng báo "Resource busy": chờ một lúc rồi thử lại, hết lượt mới coi là lỗi.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      execFileSync("hdiutil", ["create", "-volname", "ASDLC Review", "-srcfolder", dmgDir, "-ov", "-format", "UDZO", dmg], { stdio: "inherit" });
+      break;
+    } catch (e) {
+      if (attempt === 5) throw e;
+      console.warn(`Tạo .dmg lỗi (lần ${attempt}/5), thử lại sau ${attempt * 10} giây`);
+      await new Promise((ok) => setTimeout(ok, attempt * 10_000));
+    }
+  }
   await checksum(dmg);
 } else {
   // Inno Setup 6 (giao diện modern). ISCC nằm trong PATH (CI thêm sẵn) hoặc ở thư mục cài mặc định.
