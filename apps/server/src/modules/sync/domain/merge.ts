@@ -107,8 +107,10 @@ export function diffSnapshots(specs: SyncTableSpec[], from: Snapshot, to: Snapsh
   return out;
 }
 
+/** Bảng phụ của lượt review và thành viên: không kể riêng cho người dùng. */
+export const HIDDEN = new Set(["reviewFinding", "reviewCategoryScore", "runUsage", "memberIdentity"]);
+
 /** Tóm tắt một dòng cho đồ thị: ưu tiên những gì người dùng quan tâm. */
 export function summarize(changes: Change[]): string[] {
-  const hidden = new Set(["reviewFinding", "reviewCategoryScore", "runUsage", "memberIdentity"]);
-  return changes.filter((c) => !hidden.has(c.table)).map((c) => `${[c.added && `+${c.added}`, c.changed && `sửa ${c.changed}`, c.removed && `xoá ${c.removed}`].filter(Boolean).join(", ")} ${c.label}${c.names.length ? `: ${c.names.join("; ")}` : ""}`);
+  return changes.filter((c) => !HIDDEN.has(c.table)).map((c) => `${[c.added && `+${c.added}`, c.changed && `sửa ${c.changed}`, c.removed && `xoá ${c.removed}`].filter(Boolean).join(", ")} ${c.label}${c.names.length ? `: ${c.names.join("; ")}` : ""}`);
 }

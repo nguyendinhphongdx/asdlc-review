@@ -1,44 +1,51 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import type { SyncBackupDto, SyncResultDto } from "@mrd/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { InlineConfirm } from "../../kernel/confirm.js";
-import { ErrorBox } from "../../kernel/page.js";
-import { exportData, importData } from "./api.js";
-import { LocalBackups } from "./local-backups.js";
+import { fmtDate } from "../../kernel/format.js";
+import { exportData, getBackups, importData, restoreBackup } from "./api.js";
+import { ActionDialog } from "./dialogs.js";
+import { downloadBackup } from "./download.js";
+import { Line } from "./settings-card.js";
 
-/** Sao lưu ra file và khôi phục từ file, không cần repo. */
+const REASON: Record<SyncBackupDto["reason"], string> = { pull: "Trước khi lấy bản mới", merge: "Trước khi trộn", restore: "Trước khi khôi phục phiên bản", discard: "Trước khi bỏ thay đổi", import: "Trước khi khôi phục từ file", backup: "Trước khi lấy lại bản sao lưu" };
+type Dialog = { kind: "export" } | { kind: "import"; file: File } | { kind: "local"; backup: SyncBackupDto };
+
+/** Sao lưu ra file, khôi phục từ file và lấy lại bản app tự sao lưu; không cần repo. */
 export function Backup() {
   const qc = useQueryClient();
-  const [password, setPassword] = useState("");
-  const [file, setFile] = useState<File | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const save = useMutation({
-    mutationFn: () => exportData(password),
-    onSuccess: ({ data }) => {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([data]));
-      a.download = `asdlc-review-${new Date().toISOString().slice(0, 10)}.bak`;
-      a.click();
-      URL.revokeObjectURL(a.href);
-    },
-  });
-  const load = useMutation({ mutationFn: async () => importData(await file!.text(), password), onSuccess: () => { setFile(null); void qc.invalidateQueries(); }, onError: () => setFile(null) });
-  const error = save.error ?? load.error;
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [listed, setListed] = useState(false);
+  const close = useCallback(() => setDialog(null), []);
+  const q = useQuery({ queryKey: ["sync-backups"], queryFn: getBackups });
+  const act = useMutation({ mutationFn: (fn: () => Promise<Pick<SyncResultDto, "message">>) => fn(), onSuccess: () => { setDialog(null); void qc.invalidateQueries(); } });
+  const ask = (d: Dialog) => { act.reset(); setDialog(d); };
+  const common = { pending: act.isPending, error: act.error, onClose: close };
+  const count = q.data?.length ?? 0;
   return (
-    <Card className="gap-3 p-5">
-      <div><h3 className="text-[15px] font-semibold">Sao lưu ra file</h3><p className="text-[13px] text-muted-foreground">Một file mã hoá chứa toàn bộ dữ liệu (không gồm token). Khôi phục sẽ thay dữ liệu hiện tại; bản cũ được giữ lại trên máy.</p></div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Input aria-label="Mật khẩu file sao lưu" type="password" autoComplete="off" placeholder="Mật khẩu file (từ 8 ký tự)" className="w-60" value={password} onChange={(e) => setPassword(e.target.value)} />
-        <Button variant="outline" disabled={password.length < 8 || save.isPending} onClick={() => save.mutate()}>Tải file sao lưu</Button>
-        <Button variant="outline" disabled={password.length < 8 || load.isPending} onClick={() => input.current?.click()}>Khôi phục từ file…</Button>
-        <input ref={input} type="file" accept=".bak" className="hidden" onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
-      </div>
-      {file && <InlineConfirm message={`Thay toàn bộ dữ liệu trên máy này bằng nội dung file ${file.name}?`} confirmLabel="Khôi phục" pending={load.isPending} onConfirm={() => load.mutate()} onCancel={() => setFile(null)} />}
-      {load.data && <p role="status" className="text-[13px] text-success-fg">{load.data.message}</p>}
-      {error && <ErrorBox error={error} />}
-      <LocalBackups password={password} />
+    <Card className="gap-0 px-5 py-1">
+      <Line title="Lưu ra file" hint="Toàn bộ dữ liệu, trừ token. File được mã hoá bằng mật khẩu bạn đặt"><Button size="sm" variant="outline" onClick={() => ask({ kind: "export" })}>Xuất file</Button></Line>
+      <Line title="Khôi phục từ file" hint="Thay toàn bộ dữ liệu trên máy này, bản cũ được sao lưu">
+        <Button size="sm" variant="outline" onClick={() => input.current?.click()}>Chọn file</Button>
+        <input ref={input} type="file" accept=".bak" aria-label="File sao lưu" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) ask({ kind: "import", file }); }} />
+      </Line>
+      <Line title="Bản tự sao lưu trên máy" hint="App tự lưu trước mỗi lần thay dữ liệu">{count ? <Button size="sm" variant="outline" aria-expanded={listed} onClick={() => setListed(!listed)}>{listed ? "Ẩn" : `Xem ${count} bản`}</Button> : "Chưa có bản nào"}</Line>
+      {listed && count > 0 && (
+        <ul className="mb-3 max-h-60 divide-y overflow-y-auto rounded-md bg-muted px-3 text-[13px]">
+          {q.data!.map((x) => (
+            <li key={x.name} className="flex items-center justify-between gap-3 py-1.5">
+              <span className="min-w-0 truncate">{REASON[x.reason]} <span className="text-muted-foreground">· {fmtDate(x.at)}</span></span>
+              <Button size="sm" variant="ghost" onClick={() => ask({ kind: "local", backup: x })}>Lấy lại</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {act.data && <p role="status" className="pb-3 text-[13px] text-success-fg">{act.data.message}</p>}
+      {dialog?.kind === "export" && <ActionDialog {...common} password="required" hint="Từ 8 ký tự. Cần mật khẩu này khi khôi phục." title="Lưu dữ liệu ra file" description="File được mã hoá, không chứa token." confirmLabel="Xuất file" onConfirm={(p) => act.mutate(async () => { downloadBackup((await exportData(p)).data); return { message: "Đã xuất dữ liệu ra file" }; })} />}
+      {dialog?.kind === "import" && <ActionDialog {...common} destructive password="required" hint="Mật khẩu đã đặt lúc xuất file." title="Khôi phục từ file?" description={`Thay toàn bộ dữ liệu trên máy này bằng nội dung ${dialog.file.name}. Tự đồng bộ sẽ tắt để bạn xem lại.`} confirmLabel="Khôi phục" onConfirm={(p) => act.mutate(async () => importData(await dialog.file.text(), p))} />}
+      {dialog?.kind === "local" && <ActionDialog {...common} destructive password="optional" hint="Bỏ trống để dùng mật khẩu đồng bộ. Chỉ nhập khi bản này được khoá bằng mật khẩu khác." title="Lấy lại bản sao lưu?" description={`Thay dữ liệu máy này bằng bản lúc ${fmtDate(dialog.backup.at)}. Tự đồng bộ sẽ tắt, không có gì bị đẩy lên repo.`} confirmLabel="Lấy lại" onConfirm={(p) => act.mutate(() => restoreBackup(dialog.backup.name, p))} />}
     </Card>
   );
 }

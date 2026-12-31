@@ -98,7 +98,7 @@ describe("đồng bộ", () => {
     await t(a.db, "setting").delete({ where: { key: "skipDrafts" } });
     await t(b.db, "setting").update({ where: { key: "skipDrafts" }, data: { value: "false" } });
     await b.sync.push();
-    await a.sync.autoSync({ now: true });
+    await a.sync.autoSync();
     assert.equal((await a.sync.status(true)).state, "diverged");
     const del = await a.sync.merge();
     assert.deepEqual(del.conflicts!.map((c) => c.kind), ["delete"]);
@@ -120,6 +120,38 @@ describe("đồng bộ", () => {
     await assert.rejects(a.sync.push(), /bản mới hơn/);
     await a.sync.discard();
     await assert.rejects(a.sync.restoreBackup("../state.json"), /Không tìm thấy/);
+
+    // Chu kỳ tự đẩy chọn được: chưa đủ thời gian thì chờ, đủ rồi thì đẩy; đổi chu kỳ không đụng công tắc tự đồng bộ.
+    await a.sync.setAutoSync({ autoSync: true });
+    assert.equal((await a.sync.status()).pushEveryMin, 10, "mặc định 10 phút");
+    await a.sync.setAutoSync({ pushEveryMin: 30 });
+    assert.deepEqual([(await a.sync.status()).autoSync, (await a.sync.status()).pushEveryMin], [true, 30]);
+    await t(a.db, "setting").create({ data: { key: "maxBudgetUsd", value: "5" } });
+    const realNow = Date.now;
+    try {
+      Date.now = () => realNow() + 20 * 60_000;
+      await a.sync.autoSync();
+      assert.equal((await a.sync.status(true)).state, "ahead", "mới 20 phút thì chưa đẩy");
+      Date.now = () => realNow() + 31 * 60_000;
+      await a.sync.autoSync();
+      assert.equal((await a.sync.status(true)).state, "synced");
+    } finally { Date.now = realNow; }
+
+    // So một bản cũ với máy này và xuất riêng bản đó: không đổi gì trên máy hay repo.
+    await t(a.db, "setting").update({ where: { key: "maxBudgetUsd" }, data: { value: "6" } });
+    const now = await a.sync.status(true);
+    assert.equal(now.base, now.versions[0]!.id);
+    const settings = (await a.sync.diffVersion(now.versions[0]!.id)).groups;
+    assert.deepEqual(settings.map((g) => [g.label, g.changed, g.onlyMine, g.onlyVersion]), [["cài đặt", 1, 0, 0]]);
+    assert.deepEqual(settings[0]!.items[0]!.fields.filter((f) => f.name === "value"), [{ name: "value", version: "5", mine: "6" }]);
+    const first = now.versions.at(-1)!.id;
+    assert.ok((await a.sync.diffVersion(first)).groups.some((g) => g.label === "lượt review" && g.onlyMine === 2));
+    await assert.rejects(a.sync.diffVersion("khong-co"), /Không tìm thấy/);
+    await assert.rejects(a.sync.exportVersion(first, "ngan"), /ít nhất 8/);
+    const e = await machine("e");
+    await e.sync.importFile(await a.sync.exportVersion(first, "mat-khau-file"), "mat-khau-file");
+    assert.deepEqual([(await t(e.db, "repository").findMany()).length, (await t(e.db, "reviewRun").findMany()).length], [1, 0]);
+    assert.equal((await a.sync.status(true)).versions.length, now.versions.length);
 
     // Khôi phục bản đầu rồi chuyển quyền chạy.
     await a.sync.restore(s.versions.at(-1)!.id);

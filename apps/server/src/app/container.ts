@@ -40,7 +40,7 @@ import { POLL_QUEUE, REVIEW_QUEUE } from "./workflows/mappers.js";
 import { hostname } from "node:os";
 import { createSyncModule } from "../modules/sync/index.js";
 import { SYNC_TABLES, syncPorts } from "./adapters/sync.js";
-import { autoPushAfter, onlyRunner } from "./workflows/sync-hooks.js";
+import { onlyRunner } from "./workflows/sync-hooks.js";
 import { createAutoMerge } from "./workflows/auto-merge.js";
 import { createInbox } from "./inbox.js";
 import { createStopOutdated } from "./workflows/supersede.js";
@@ -186,7 +186,6 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
         await inbox.sync({ review: true });
       }) as never, { concurrency: 1 });
       await modules.queue.repeat(POLL_QUEUE, "poll-open-mrs", {}, 60_000);
-      autoPushAfter(events, modules.sync, log.child("sync"));
     },
     async stop() {
       await modules.queue.close();

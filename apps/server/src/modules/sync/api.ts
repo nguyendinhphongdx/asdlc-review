@@ -11,13 +11,14 @@ import { createBackups, type BackupReason } from "./infra/backups.js";
 import { createRemote, DEFAULT_BRANCH, Rejected, type Head, type Version } from "./infra/remote.js";
 import { createStore } from "./infra/store.js";
 import { createFileOps } from "./application/files.js";
+import { createVersionOps } from "./application/versions.js";
 import type { SyncPorts } from "./ports.js";
 
 const KEEP = 10; // số phiên bản còn giữ dữ liệu trên repo
-/** Lượt tự đẩy theo chu kỳ cách nhau tối thiểu chừng này, để lịch sử không đầy những bản vụn. */
-const PUSH_EVERY_MS = 10 * 60_000;
+/** Chu kỳ tự đẩy mặc định (phút): lượt tự đẩy cách bản mới nhất tối thiểu chừng này, để lịch sử không đầy những bản vụn. */
+const PUSH_EVERY_MIN = 10;
 export interface SyncDeps { db: Db; tables: SyncTableSpec[]; dir: () => string; appVersion: string; hostName: string; ports: SyncPorts }
-export interface Local { url: string | null; branch?: string; machineId: string; machineName: string; autoSync: boolean; base: string | null; runner: boolean }
+export interface Local { url: string | null; branch?: string; machineId: string; machineName: string; autoSync: boolean; pushEveryMin?: number; base: string | null; runner: boolean }
 export interface Bundle { app: string; tables: Snapshot; base?: { id: string; tables: Snapshot } | null }
 
 export const fail = (message: string, code: "invalid_input" | "conflict" | "upstream_error" = "conflict") => new ModuleError("sync", code, message);
@@ -151,18 +152,26 @@ export function createSyncModule(deps: SyncDeps) {
 
   const files = createFileOps({ appVersion: deps.appVersion, store, backups, locked, local, save, setBase, replace, password, hasPassword: () => Boolean(deps.ports.password.get()), forgetBase: () => { baseCache = null; } });
 
+  const versions = createVersionOps({ tables: deps.tables, store, locked, load: async (id) => {
+    const s = await local();
+    if (!s.url) throw fail("Chưa kết nối đồng bộ", "invalid_input");
+    const v = (await head(s)).manifest.versions.find((x) => x.id === id);
+    if (!v) throw fail("Không tìm thấy phiên bản", "invalid_input");
+    return { app: v.app, tables: await load(s, v) };
+  } });
+
   return {
     async status(refresh = false): Promise<SyncStatusDto> {
       const s = await local();
       const machine = { id: s.machineId, name: s.machineName };
-      const empty: SyncStatusDto = { state: "off", error: null, url: s.url, branch: s.branch ?? DEFAULT_BRANCH, autoSync: s.autoSync, machine, runner: null, pending: [], versions: [] };
+      const empty: SyncStatusDto = { state: "off", error: null, url: s.url, branch: s.branch ?? DEFAULT_BRANCH, autoSync: s.autoSync, pushEveryMin: s.pushEveryMin ?? PUSH_EVERY_MIN, machine, base: s.base, runner: null, pending: [], versions: [] };
       if (!s.url) return empty;
       try {
         const c = await compare(s, refresh);
         const r = c.h.manifest.runner;
         return {
           ...empty, state: c.state, pending: summarize(c.changes), runner: r ? { ...r, isMe: r.id === s.machineId } : null,
-          versions: c.h.manifest.versions.map((v) => ({ id: v.id, parents: v.parents, machine: v.machine, at: v.at, summary: v.summary, restorable: v.chunks > 0 })).reverse(),
+          versions: c.h.manifest.versions.map((v) => ({ id: v.id, parents: v.parents, machine: v.machine, at: v.at, app: v.app, summary: v.summary, restorable: v.chunks > 0 })).reverse(),
         };
       } catch (e) {
         return { ...empty, state: "error", error: String((e as Error).message ?? e) };
@@ -201,7 +210,8 @@ export function createSyncModule(deps: SyncDeps) {
       cache = null;
       await save({ ...s, url: null, base: null });
     }),
-    setAutoSync: (autoSync: boolean) => locked(async () => save({ ...(await local()), autoSync })),
+    /** Bật/tắt tự đồng bộ và chu kỳ tự đẩy; chỉ áp dụng cho máy này. */
+    setAutoSync: (patch: { autoSync?: boolean; pushEveryMin?: number }) => locked(async () => save({ ...(await local()), ...patch })),
     push: () => locked(push),
     pull: () => locked(async (): Promise<SyncResultDto> => {
       const s = await local();
@@ -275,16 +285,17 @@ export function createSyncModule(deps: SyncDeps) {
     },
     /**
      * Tự đồng bộ khi được bật: máy kia đẩy thì lấy về, máy này đổi thì đẩy lên. Cả hai cùng đổi thì để người dùng trộn.
-     * Máy chưa lấy/đẩy lần nào (chưa có gốc chung) không tự làm gì. `now`: vừa có review/comment, đẩy ngay.
+     * Máy chưa lấy/đẩy lần nào (chưa có gốc chung) không tự làm gì. Lượt đẩy cách bản mới nhất ít nhất một chu kỳ.
      */
-    autoSync: (opts: { now?: boolean } = {}) => locked(async () => {
+    autoSync: () => locked(async () => {
       const s = await local();
       if (!s.url || !s.autoSync || !s.base) return;
       const c = await compare(s);
       if (c.state === "behind" && !(await deps.ports.busy())) await take(s, c);
-      else if (c.state === "ahead" && (opts.now || Date.now() - Date.parse(c.latest?.at ?? "1970-01-01") >= PUSH_EVERY_MS)) await push();
+      else if (c.state === "ahead" && Date.now() - Date.parse(c.latest?.at ?? "1970-01-01") >= (s.pushEveryMin ?? PUSH_EVERY_MIN) * 60_000) await push();
     }),
     ...files,
+    ...versions,
   };
 }
 export type SyncApi = ReturnType<typeof createSyncModule>;

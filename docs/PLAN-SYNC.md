@@ -98,4 +98,4 @@ Mỗi chặng dùng được và phát hành được riêng.
 - Đăng nhập repo: token riêng nhập ở trang Đồng bộ (cất mã hoá trên máy); không có thì dùng token GitHub/GitLab đã cấu hình (đúng máy chủ) hoặc đăng nhập git sẵn có (SSH key, credential helper).
 - Trạng thái MR đổi do poll không tính là thay đổi cần đẩy.
 - Chưa thử với GitHub/GitLab thật; mới thử bằng hai thư mục dữ liệu và một bare repo cục bộ.
-- Tự đồng bộ: mỗi 2 phút lấy bản mới nếu máy này không đổi gì; đẩy ngay sau review/comment, còn thay đổi khác đẩy cách nhau tối thiểu 10 phút. Cả hai cùng đổi thì chờ người dùng trộn.
+- Tự đồng bộ: mỗi 2 phút lấy bản mới nếu máy này không đổi gì; có thay đổi (kể cả review mới) thì đẩy theo chu kỳ chọn trên từng máy, mặc định 10 phút. Cả hai cùng đổi thì chờ người dùng trộn.
