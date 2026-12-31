@@ -41,6 +41,16 @@ const proof = (f: RF) => (f.evidence ? code(f.evidence, f.file) : "");
 const advice = (f: RF, t: ReturnType<typeof dict>) => (f.suggestion?.trim() ? `${t.suggest} ${sentences(f.suggestion)}` : "");
 const ask = (f: RF) => f.question?.trim() ?? "";
 
+/** Mức độ ghi ngay trước tiêu đề của lỗi nặng, để nhìn là biết lỗi nào chặn merge. */
+const isHeavy = (f: Finding) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK.major;
+const title = (f: RF) => (isHeavy(f) ? `[${f.severity[0]!.toUpperCase()}${f.severity.slice(1)}] ${f.title}` : f.title);
+/** Đếm lỗi nặng theo mức, vd. "1 blocker, 4 major"; không có blocker thì nói rõ. */
+function mix(heavy: RF[], t: ReturnType<typeof dict>): string {
+  const count = (s: Severity) => heavy.filter((f) => f.severity === s).length;
+  const parts = (["blocker", "critical", "major"] as const).filter((s) => count(s)).map((s) => `${count(s)} ${s}`);
+  return [...parts, ...(count("blocker") ? [] : [t.noBlocker])].join(", ");
+}
+
 /** GitHub từ chối comment quá 65.536 ký tự; chừa chỗ cho phần người dùng viết thêm. */
 const MAX_LENGTH = 60_000;
 
@@ -52,11 +62,11 @@ export function renderSummary(r: ReviewReport): string {
   const t = dict(r.language);
   const bySeverity = (a: RF, b: RF) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || b.confidence - a.confidence;
   const issues = r.findings.filter(isActionable).sort(bySeverity);
-  const heavy = issues.filter((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK.major);
-  const light = issues.filter((f) => SEVERITY_RANK[f.severity] < SEVERITY_RANK.major);
+  const heavy = issues.filter(isHeavy);
+  const light = issues.filter((f) => !isHeavy(f));
   const questions = r.findings.filter((f) => f.kind === "question" && f.question);
   const details = (summary: string, lines: string[]) => ["<details>", `<summary>${summary}</summary>`, "", ...lines, "</details>", ""];
-  const heading = (f: RF, n: number) => `**${n}. ${f.title}**${f.file ? ` · ${place(f, r.mr)}` : ""}`;
+  const heading = (f: RF, n: number) => `**${n}. ${title(f)}**${f.file ? ` · ${place(f, r.mr)}` : ""}`;
   const block = (lines: string[]) => lines.filter(Boolean).flatMap((x) => [x, ""]);
 
   /** `compact`: góp ý nhỏ rút còn một dòng, chỉ dùng khi comment đầy đủ vượt giới hạn của nền tảng. */
@@ -67,7 +77,7 @@ export function renderSummary(r: ReviewReport): string {
     if (r.omittedFiles?.length) out.push(`${t.partial(r.omittedFiles.length)}: ${r.omittedFiles.slice(0, 10).map((f) => `\`${f}\``).join(", ")}${r.omittedFiles.length > 10 ? ", …" : ""}`, "");
 
     if (!heavy.length) out.push(light.length ? t.onlyMinor : t.clean, "");
-    else out.push(t.fixFirst(heavy.length, r.score.verdict === "request_changes"), "", ...heavy.flatMap((f, i) => block([heading(f, i + 1), problem(f, t), proof(f), advice(f, t), ask(f)])));
+    else out.push(t.fixFirst(heavy.length, r.score.verdict === "request_changes", mix(heavy, t)), "", ...heavy.flatMap((f, i) => block([heading(f, i + 1), problem(f, t), proof(f), advice(f, t), ask(f)])));
 
     if (light.length) {
       out.push(t.minor(light.length), "");
@@ -98,7 +108,7 @@ export function selectInline(findings: RF[], minSeverity: Severity, max: number)
 
 export function renderInline(f: RF, language: string): string {
   const t = dict(language);
-  return [`${INLINE_MARKER}\n**${f.title}**`, problem(f, t), proof(f), advice(f, t), ask(f), `<sub>${t.signature}</sub>`].filter(Boolean).join("\n\n");
+  return [`${INLINE_MARKER}\n**${title(f)}**`, problem(f, t), proof(f), advice(f, t), ask(f), `<sub>${t.signature}</sub>`].filter(Boolean).join("\n\n");
 }
 
 export interface StatusView {

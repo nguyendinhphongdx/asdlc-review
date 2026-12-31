@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import type { Finding, Rubric } from "@mrd/contracts";
 import { createAnalysisModule } from "../../modules/analysis/index.js";
-import { askWhenUnproven, collectAiFindings, dropRepeated, sameProblem } from "../workflows/collect-findings.js";
+import { askWhenUnproven, collectAiFindings, groupTodos, mergeFindings, mergeRepeated, sameProblem } from "../workflows/collect-findings.js";
 import { verifyConcerns } from "../workflows/evidence.js";
 
 const f = (title: string, file: string | null, lineStart: number | null, over: Partial<Finding> = {}): Finding => ({ source: "ai", category: "arch", severity: "major", kind: "issue", title, file, lineStart, why: "", confidence: 0.9, ...over });
@@ -32,8 +32,37 @@ describe("gộp finding trùng giữa lượt khu vực và lượt tổng hợp
     assert.ok(!sameProblem(f("Lỗi chung của MR", null, null), f("Lỗi chung của MR", null, null)));
   });
   it("giữ bản của lượt khu vực", () => {
-    const r = dropRepeated([f("Cache còn người đã chuyển Seat", SEAT, 169), f("Lỗi mới liên khu vực", SEAT, 10)], [f("Cache giữ người đã bị thu hồi Seat", SEAT, 195)]);
-    assert.deepEqual([r.findings.map((x) => x.title), r.repeated.length], [["Lỗi mới liên khu vực"], 1]);
+    const r = mergeRepeated([f("Cache giữ người đã bị thu hồi Seat", SEAT, 195), f("Cache còn người đã chuyển Seat", SEAT, 169), f("Lỗi mới liên khu vực", SEAT, 10)]);
+    assert.deepEqual([r.findings.map((x) => x.title), r.repeated.length], [["Cache giữ người đã bị thu hồi Seat", "Lỗi mới liên khu vực"], 1]);
+  });
+  it("gộp thì giữ mức nặng hơn, và lỗi thay cho câu hỏi", () => {
+    const a = f("Cache giữ người đã bị thu hồi Seat", SEAT, 195), b = f("Cache còn người đã chuyển Seat", SEAT, 169);
+    assert.equal(mergeRepeated([{ ...a, severity: "minor" }, { ...b, severity: "blocker" }]).findings[0]!.severity, "blocker");
+    assert.equal(mergeRepeated([a, { ...b, severity: "blocker", kind: "question" }]).findings[0]!.severity, "major", "câu hỏi không nâng mức");
+    assert.deepEqual(mergeRepeated([{ ...a, kind: "question" }, b]).findings.map((x) => [x.title, x.kind]), [[b.title, "issue"]]);
+  });
+  it("tiêu đề khác nhau nhưng cùng dòng, cùng nội dung thì vẫn là trùng", () => {
+    const C = "client.ts";
+    const line = f("Đổi app sau khi nạp không cập nhật cấu hình", C, 28, { why: "Sau khi load() tạo Promise, gọi init() với app khác vẫn thay settings nhưng không làm mới loading. Lần load() tiếp theo trả Promise cũ và window.Client.load() vẫn nhận cấu hình app đầu tiên, nên dữ liệu và handler có thể gắn nhầm platform. Test hiện chỉ kiểm tra gọi lặp mà không đổi cấu hình." });
+    const design = f("Thiết kế (packages/web-sdk/platform): init() vẫn ghi đè settings sau khi đã bắt đầu load(), nhưng loading giữ nguyên Promise với cấu hình…", C, 28, { why: "init() vẫn ghi đè settings sau khi đã bắt đầu load(), nhưng loading giữ nguyên Promise với cấu hình cũ. Khi một trang gọi lại init({ app }) rồi load() cho app khác, window.Client vẫn khởi tạo bằng app đầu tiên, làm sai dữ liệu và handler trên platform thứ hai; hãy khóa cấu hình sau lần load hoặc xác định rõ cách reset client." });
+    assert.ok(sameProblem(line, design));
+    assert.ok(!sameProblem(line, { ...design, lineStart: 60 }));
+    const config = f("Lỗi cấu hình ngăn các module được nạp", C, 42, { why: "Khi /config.json trả lỗi, #config.load() reject và thoát khỏi Client.load() trước khi gọi module.load(). Người dùng không nhận được dữ liệu module nào, dù phần xử lý lỗi từng module phía dưới được thiết kế để cho phép các module khác tiếp tục." });
+    const swallow = f("Module lỗi bị nuốt sau khi chỉ ghi cảnh báo", C, 45, { why: "Khi một module ném lỗi, catch chỉ gọi console.warn rồi load() vẫn resolve thành công. Ứng dụng gọi await client.load() không thể biết dữ liệu module nào thiếu để hiển thị trạng thái lỗi hoặc thử lại." });
+    assert.ok(!sameProblem(config, swallow), "hai lỗi khác nhau ở sát nhau");
+  });
+});
+
+describe("gom TODO/FIXME", () => {
+  const todo = (file: string, line: number) => f("Còn TODO/FIXME trong code mới", file, line, { source: "static", ruleId: "COR-06", severity: "minor", why: "Chưa xong." });
+  it("bỏ chỗ AI đã nêu, gom phần còn lại, giữ finding tĩnh khác", () => {
+    const big = f("MR quá lớn", null, null, { source: "static" });
+    const out = mergeFindings([big, todo("alerts.ts", 33), todo("people.ts", 8), todo("something.ts", 11), todo("type.ts", 55)], [f("Cảnh báo mẫu", "alerts.ts", 33), f("Chưa nạp dữ liệu", "people.ts", 7)], () => undefined);
+    assert.deepEqual(out.map((x) => `${x.title}|${x.file}`), ["MR quá lớn|null", "Còn TODO/FIXME trong code mới|something.ts", "Cảnh báo mẫu|alerts.ts", "Chưa nạp dữ liệu|people.ts"]);
+    assert.equal(out[1]!.why, "Chưa xong. Còn 1 chỗ khác: `type.ts:55`.");
+  });
+  it("một TODO thì giữ nguyên, lời khen không che TODO", () => {
+    assert.deepEqual(groupTodos([todo("a.ts", 1)], [f("Tốt", "a.ts", 1, { kind: "praise" })]), [todo("a.ts", 1)]);
   });
 });
 

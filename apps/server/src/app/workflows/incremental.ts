@@ -1,4 +1,4 @@
-import type { Finding, RuleCheck, RuleCheckDto } from "@mrd/contracts";
+import { SEVERITY_RANK, type Finding, type RuleCheck, type RuleCheckDto } from "@mrd/contracts";
 
 type PrevFinding = Omit<Finding, "source" | "severity" | "kind"> & { source: string; severity: string; kind: string; feedback?: string | null };
 
@@ -29,4 +29,20 @@ export function mergeChecks(prev: RuleCheckDto[], fresh: RuleCheck[]): RuleCheck
 /** Có dùng được kết quả lượt trước làm nền không (cùng bộ tiêu chí, có baseline hợp lệ). */
 export function canBuildOn(prev: { headSha: string; frameworkId: string | null; frameworkVersion: string | null } | null, fw: { id: string; version: string }, headSha: string): boolean {
   return !!prev && prev.headSha !== headSha && prev.frameworkId === fw.id && prev.frameworkVersion === fw.version;
+}
+
+/**
+ * Tóm tắt của lần review tăng dần. AI chỉ đọc phần mới nên câu "không thấy lỗi" của nó không nói về cả MR:
+ * nêu trước các lỗi nặng còn mở ngoài phần mới, rồi mới tới nhận định về phần mới.
+ */
+export function incrementalSummary(i: { sinceSha: string; files: string[]; text: string; findings: Finding[]; language: string }): string {
+  const fresh = new Set(i.files);
+  const open = i.findings
+    .filter((f) => f.kind === "issue" && f.confidence >= 0.4 && SEVERITY_RANK[f.severity] >= SEVERITY_RANK.major && !(f.file && fresh.has(f.file)))
+    .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
+  const en = i.language.startsWith("en"), more = open.length - 3;
+  const titles = open.slice(0, 3).map((f) => `${f.title} (${f.severity})`).join("; ") + (more > 0 ? (en ? `; and ${more} more` : `; và ${more} chỗ khác`) : "");
+  const sha = `\`${i.sinceSha.slice(0, 8)}\``, n = i.files.length;
+  const old = !open.length ? "" : en ? `Outside the new changes, this MR still has ${open.length} serious issue(s) to handle: ${titles}.\n\n` : `Ngoài phần mới, MR còn ${open.length} vấn đề nặng chưa xử lý: ${titles}.\n\n`;
+  return `${old}${en ? `New changes since ${sha} (${n} file${n === 1 ? "" : "s"})` : `Phần mới từ commit ${sha} (${n} file)`}: ${i.text}`;
 }

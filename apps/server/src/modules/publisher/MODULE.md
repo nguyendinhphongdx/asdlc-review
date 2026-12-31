@@ -22,4 +22,4 @@ Không cần port.
 - Comment tổng hợp đầy đủ: mọi vấn đề đều hiện với vị trí, lý do và đề xuất; vấn đề từ `major` kèm code dẫn chứng ngay tại chỗ, code của góp ý nhỏ nằm trong `<details>`. Cuối comment mời tác giả phản biện. Quá 60.000 ký tự thì góp ý nhỏ rút còn một dòng. Giao diện soạn comment (`features/reviews/details-md.ts`) chuyển `<details>` qua lại để không làm hỏng khi sửa bản nháp.
 
 ## Văn phong comment
-Comment đăng lên MR viết như người review: không tiêu đề máy, bảng điểm, emoji hay mã rule; điểm và thống kê chỉ hiện trong app. Giữ một dòng "AI reviewer" để người đọc không nhầm là người viết.
+Comment đăng lên MR viết như người review: không tiêu đề máy, bảng điểm, emoji hay mã rule; lỗi từ `major` trở lên ghi mức độ trước tiêu đề (`[Blocker]`, `[Critical]`, `[Major]`) và câu mở đầu đếm theo mức; điểm và thống kê chỉ hiện trong app. Giữ một dòng "AI reviewer" để người đọc không nhầm là người viết.

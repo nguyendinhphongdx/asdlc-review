@@ -24,7 +24,8 @@ total           = min(total, cap của mọi gate bị kích hoạt)
 ```
 
 - Finding AI loại `issue` phải có **file và dẫn chứng khớp với code trong checkout** mới trừ điểm. Dẫn chứng không có trong file → bỏ finding; không có dẫn chứng (kể cả mối quan tâm của lượt thiết kế) → chuyển thành `question`.
-- MR review theo khu vực: finding của lượt tổng hợp trùng với lượt khu vực (cùng file, cách nhau ≤ 40 dòng, tiêu đề giống nhau) chỉ giữ bản của lượt khu vực.
+- Finding AI trùng nhau (giữa lượt khu vực, thiết kế, tổng hợp và kết quả giữ lại từ lần trước) chỉ tính một lần, lấy mức nặng hơn. Trùng = cùng file và: cách nhau ≤ 40 dòng, tiêu đề giống nhau; hoặc cách nhau ≤ 3 dòng, tiêu đề + giải thích giống nhau từ một nửa.
+- TODO/FIXME trong code mới gom thành **một** finding cho cả MR; chỗ AI đã nêu thì bỏ.
 - Finding loại `question` / `praise` không trừ điểm (vẫn được comment cho tác giả).
 - Finding có `confidence < 0.4` không trừ điểm, chỉ hiển thị là "cần xác nhận".
 - Finding trùng nhau (cùng file + dòng + rule) chỉ tính một lần.

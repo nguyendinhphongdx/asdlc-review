@@ -1,13 +1,13 @@
 import { authorRepliedSince, readForReview } from "../discussion.js";
 import { checkMrDescription, descriptionFindings } from "./mr-description.js";
-import { collectAiFindings } from "./collect-findings.js";
+import { collectAiFindings, mergeFindings } from "./collect-findings.js";
 import { publishReview } from "./publish-review.js";
 import { blockerCount, isPassed, staysQuiet } from "../pass.js";
 import { prepareRules, repoRuleChecks } from "./repo-rules.js";
 import { headMoved, stopReason, SUPERSEDED } from "./supersede.js";
 import { harnessReportFor, harnessSummary } from "./harness-usage.js";
 import { answerPending } from "./thread-replies.js";
-import { canBuildOn, carryOverFindings, mergeChecks } from "./incremental.js";
+import { canBuildOn, carryOverFindings, incrementalSummary, mergeChecks } from "./incremental.js";
 import { reviewByAreas, type AreaFlowResult } from "./review-areas.js";
 import { viewFor, type AreaReportDto, type Finding, type ReviewJobData, type ReviewReport } from "@mrd/contracts";
 import { ModuleError } from "../../kernel/errors.js";
@@ -205,7 +205,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       // Dẫn chứng phải là code thật: đối chiếu với checkout trước khi chấm điểm và đăng.
       const changed = new Set(ws.numstat.map((n) => n.file));
       const fromAi = await collectAiFindings({ dir, changed, anchor: m.analysis.anchorEvidence, rubric: fw.rubric, main: ai.review.findings.map((x): Finding => ({ ...x, source: "ai" })), byArea: f?.findings ?? [], design: f?.design ?? null, statics: analysis.findings, emit: (level, msg) => emit("review", level, msg) });
-      let findings: Finding[] = [...analysis.findings, ...descriptionFindings(mrDescription, fw.rubric.mrDescription, fw.rubric.categories[0]?.id ?? "scope"), ...fromAi.byArea, ...fromAi.design, ...carried, ...fromAi.main];
+      let findings: Finding[] = mergeFindings([...analysis.findings, ...descriptionFindings(mrDescription, fw.rubric.mrDescription, fw.rubric.categories[0]?.id ?? "scope")], [...fromAi.byArea, ...fromAi.design, ...carried, ...fromAi.main], (level, msg) => emit("review", level, msg));
       // Tác giả đã phản hồi trong luồng: đọc, đối chiếu code và soạn câu trả lời. Đã đạt ngưỡng thì dừng, không đôi co thêm.
       if ((job.trigger === "poll" || job.trigger === "webhook") && repo.autoReview && (await headMoved(m, mr))) control?.abort(runId, SUPERSEDED);
       signal?.throwIfAborted(); // dừng ở đây thì không đăng kết quả của commit cũ
@@ -239,7 +239,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       const ruleChecks = [...m.scoring.checklist(fw.rubric, checked, findings), ...repoRuleChecks(repoRules.rules, checked, findings)];
       const omitted = new Set(notReviewed);
       const fileList = ws.numstat.map((n) => ({ path: n.file, additions: n.additions, deletions: n.deletions, binary: n.binary, reviewed: !omitted.has(n.file) }));
-      const baseSummary = inc ? `Cập nhật so với lần review trước (\`${inc.sinceSha.slice(0, 8)}\`, ${inc.files.length} file mới): ${ai.review.summary}` : ai.review.summary;
+      const baseSummary = inc ? incrementalSummary({ sinceSha: inc.sinceSha, files: inc.files, text: ai.review.summary, findings, language: fw.rubric.language }) : ai.review.summary;
       const summary = fw.repoConfigError ? `${baseSummary}\n\n⚠️ ${fw.repoConfigError}` : baseSummary;
       const report: ReviewReport = {
         mr: { title: mr.title, iid: mr.iid, webUrl: mr.webUrl, author: mr.authorUsername, sourceBranch: mr.sourceBranch, targetBranch: mr.targetBranch, headSha: mr.headSha },
@@ -259,7 +259,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
           ({ commentUrl = commentUrl, inlineCount, error: publishError } = out);
           if (out.error) rlog.warn("đăng comment lỗi (kết quả vẫn được lưu)", { err: out.error.slice(0, 300) });
         });
-        await m.reviews.recordComment({ mrId: rec.id, runId, source: "auto", url: commentUrl, inlineCount, excerpt: ai.review.summary, error: publishError });
+        await m.reviews.recordComment({ mrId: rec.id, runId, source: "auto", url: commentUrl, inlineCount, excerpt: summary, error: publishError });
       }
       if (publishComments && quiet) emit("publish", "info", "MR đã đạt và vẫn đạt: chỉ cập nhật comment tổng hợp, không thêm comment mới");
       else if (!publishComments) emit("publish", "info", "Không tự đăng comment lên MR (đã tắt ở repo hoặc framework); sửa bản nháp bên dưới rồi bấm Đăng nếu muốn");

@@ -32,9 +32,15 @@ describe("publisher", () => {
     const md = api.renderSummary({ ...report, summary: "Câu một. Câu hai. Câu ba.", findings: [...Array.from({ length: 8 }, (_, i) => item(i + 1, i < 2 ? "blocker" : "major")), item(9, "minor")] });
     const [visible] = md.split("<details>");
     assert.ok(visible!.includes("Câu ba."));
-    for (let i = 1; i <= 8; i++) assert.ok(visible!.includes(`**${i}. Lỗi số ${i}**`) && visible!.includes(`const a${i} = 1;`) && visible!.includes(`Đề xuất: Sửa chỗ ${i}.`));
+    for (let i = 1; i <= 8; i++) assert.ok(visible!.includes(`**${i}. [${i <= 2 ? "Blocker" : "Major"}] Lỗi số ${i}**`) && visible!.includes(`const a${i} = 1;`) && visible!.includes(`Đề xuất: Sửa chỗ ${i}.`));
     assert.ok(visible!.includes("**9. Lỗi số 9**") && visible!.includes("lý do 9.") && !visible!.includes("const a9"), "góp ý nhỏ đọc được ngay, code thu gọn");
     assert.ok(md.includes("```ts\nconst a9 = 1;\n```") && md.includes("trả lời ngay dưới đây") && md.includes("- tốt"));
+  });
+  it("phân biệt rõ blocker và major: đếm theo mức, nhãn ở từng mục và comment theo dòng", () => {
+    const md = api.renderSummary({ ...report, findings: [item(1, "major"), item(2, "blocker"), item(3, "minor")] });
+    assert.ok(md.includes("Có 2 chỗ nên sửa trước khi merge (1 blocker, 1 major):") && md.includes("**1. [Blocker] Lỗi số 2**") && md.includes("**3. Lỗi số 3**"));
+    assert.ok(api.renderSummary(report).includes("(1 major, không có blocker):"));
+    assert.ok(api.renderInline(report, { minSeverity: "major", max: 1 })[0]!.body.includes("**[Major] Trùng lặp util**"));
   });
   it("quá giới hạn nền tảng thì rút gọn góp ý nhỏ, không mất mục nào", () => {
     const md = api.renderSummary({ ...report, findings: Array.from({ length: 100 }, (_, i) => ({ ...item(i + 1, "minor"), why: "x".repeat(700) })) });
