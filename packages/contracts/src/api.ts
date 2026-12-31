@@ -200,6 +200,8 @@ export interface ProviderCapabilities {
   chat: boolean;
   /** Tự đọc được repo đã checkout (Read/Grep/Glob) khi review; nếu không, diff và harness được nhồi sẵn vào prompt. */
   repoAccess: boolean;
+  /** Khi review, chạy được lệnh shell chỉ đọc trong checkout (vd. `git diff`); nếu không, chỉ có Read/Grep/Glob. */
+  shell: boolean;
   /** Chat gọi được tool của app (đọc repo, soạn comment, sửa framework). */
   chatTools: boolean;
   /** Chat nhận ảnh đính kèm. */

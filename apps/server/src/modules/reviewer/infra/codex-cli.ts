@@ -5,6 +5,7 @@ import { ModuleError } from "../../../kernel/errors.js";
 import { run } from "../../../kernel/exec.js";
 import { codexActivity, createCodexEventReader } from "../domain/codex-events.js";
 import { explainCodexFailure, isModelRejected, normalizeCodexModel } from "../domain/codex-errors.js";
+import { withShellNotes } from "../domain/codex-shell.js";
 import { REVIEW_JSON_SCHEMA } from "../domain/schema.js";
 import type { Provider, ProviderDescriptor } from "../domain/types.js";
 
@@ -16,7 +17,7 @@ export interface CodexCliOptions {
 
 export const codexCliDescriptor: ProviderDescriptor = {
   id: "codex-cli", label: "Codex CLI", kind: "cli",
-  capabilities: { review: true, chat: true, repoAccess: true, chatTools: true, images: true },
+  capabilities: { review: true, chat: true, repoAccess: true, shell: true, chatTools: true, images: true },
   auth: { type: "none" },
   // Danh sách model phụ thuộc tài khoản Codex (ChatGPT hay API key): chỉ gợi ý model nhẹ mà tài khoản ChatGPT thường dùng được.
   // Model khác: chọn "Khác…" rồi bấm "Kiểm tra". Để trống = model trong ~/.codex/config.toml.
@@ -52,7 +53,7 @@ export function codexCliProvider(o: CodexCliOptions): Provider {
           "--", "-",
         ];
         const reader = createCodexEventReader();
-        const res = await run(o.bin, args, { cwd: workdir, input: `${system}\n\n${user}`, timeoutMs: Math.min(o.timeoutMs, tools ? 420_000 : 180_000), allowFailure: true, onStdoutLine: (l) => { if (reader.feed(l)) onStep?.(reader.steps); } });
+        const res = await run(o.bin, args, { cwd: workdir, input: `${withShellNotes(system, process.platform)}\n\n${user}`, timeoutMs: Math.min(o.timeoutMs, tools ? 420_000 : 180_000), allowFailure: true, onStdoutLine: (l) => { if (reader.feed(l)) onStep?.(reader.steps); } });
         const text = (await readFile(outFile, "utf8").catch(() => "")).trim() || reader.final.trim();
         if (!text) {
           const hint = isModelRejected(`${res.stderr}\n${res.stdout}`) ? " → Tài khoản Codex không dùng được model này: đổi model chat ở Cài đặt → Review." : "";
@@ -70,7 +71,7 @@ export function codexCliProvider(o: CodexCliOptions): Provider {
         const schemaFile = path.join(tmp, "schema.json");
         const outFile = path.join(tmp, "out.json");
         await writeFile(schemaFile, JSON.stringify(schema ?? REVIEW_JSON_SCHEMA));
-        const exec = (m: string) => run(o.bin, ["exec", "-s", "read-only", "-C", workdir, "--skip-git-repo-check", "--ephemeral", "--json", "--output-schema", schemaFile, "-o", outFile, ...(m ? ["-m", m] : []), "-"], { cwd: workdir, input: `${system}\n\n${user}`, timeoutMs: o.timeoutMs, allowFailure: true, onStdoutLine: (l) => { const a = codexActivity(l); if (a) onActivity?.(a); }, ...(signal ? { signal } : {}) });
+        const exec = (m: string) => run(o.bin, ["exec", "-s", "read-only", "-C", workdir, "--skip-git-repo-check", "--ephemeral", "--json", "--output-schema", schemaFile, "-o", outFile, ...(m ? ["-m", m] : []), "-"], { cwd: workdir, input: `${withShellNotes(system, process.platform)}\n\n${user}`, timeoutMs: o.timeoutMs, allowFailure: true, onStdoutLine: (l) => { const a = codexActivity(l); if (a) onActivity?.(a); }, ...(signal ? { signal } : {}) });
         const res = await exec(mdl);
         const text = await readFile(outFile, "utf8").catch(() => "");
         if (!text.trim()) {

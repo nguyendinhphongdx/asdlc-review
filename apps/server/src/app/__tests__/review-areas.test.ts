@@ -37,7 +37,7 @@ const input = (m: Modules, over: Record<string, unknown> = {}) => {
   const diff = files.map((f) => mkDiff(f, 90)).join("");
   const areas = analysis.areas({ files: files.map((path) => ({ path, additions: 90, deletions: 0, binary: false })), diff });
   const warns: string[] = [];
-  return { warns, args: { m, emit: (l: string, msg: string) => { if (l === "warn") warns.push(msg); }, provider: "p", model: undefined, workdir: "/tmp", maxBudgetUsd: undefined, repoId: "r", baseSha: "base1", rubric, mr: { title: "t", description: "d" }, areas, byFile: analysis.splitDiff(diff), diffBudget: 100_000, base: {} as never, harnessText: "", staticFindings: [], ...over } };
+  return { warns, args: { m, emit: (l: string, msg: string) => { if (l === "warn") warns.push(msg); }, provider: "p", model: undefined, workdir: "/tmp", maxBudgetUsd: undefined, repoId: "r", baseSha: "base1", headSha: "head1", rubric, mr: { title: "t", description: "d" }, areas, byFile: analysis.splitDiff(diff), diffBudget: 100_000, base: {} as never, harnessText: "", staticFindings: [], ...over } };
 };
 
 describe("reviewByAreas (T2→T3→T4)", () => {
@@ -49,7 +49,8 @@ describe("reviewByAreas (T2→T3→T4)", () => {
     assert.equal(calls.design, 1);
     assert.equal(calls.review.length, 3);
     assert.ok(calls.review.every((c) => c.hasMap), "mỗi lượt T4 nhận designMap của khu vực");
-    assert.equal(r.findings.length, 3, "finding lạc sang file khác bị loại");
+    assert.equal(r.findings.length, 3, "finding lạc sang file khác không vào kết quả của khu vực");
+    assert.deepEqual(r.leads.map((l) => l.file), ["zzz/other.ts", "zzz/other.ts", "zzz/other.ts"], "nhưng được giữ lại cho lượt tổng hợp kiểm");
     assert.deepEqual(r.harnessUsed, ["AGENTS.md"]);
     assert.equal(r.passes.length, 3);
     assert.ok(r.costUsd > 1.4, "cộng chi phí của mọi lượt");
@@ -89,6 +90,9 @@ describe("reviewByAreas (T2→T3→T4)", () => {
     assert.equal(fs.length, 5);
     assert.equal(fs[0]!.category, "arch");
     assert.equal(fs[0]!.severity, "major");
+    assert.equal(fs[0]!.kind, "question", "không có dẫn chứng thì không chấm điểm");
+    const [proven] = designFindings({ verdict: "rework", summary: "", focus: [], splitSuggestion: "", concerns: [{ area: "A", severity: "major", text: "Sai lớp.", file: "a.ts", line: 4, evidence: "code" }] }, rubric);
+    assert.deepEqual([proven!.kind, proven!.file, proven!.lineStart], ["issue", "a.ts", 4]);
     assert.ok(fs[0]!.title.startsWith("Thiết kế (A): Sai lớp."));
   });
 

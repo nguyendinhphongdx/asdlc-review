@@ -24,7 +24,11 @@ export interface ChangeAreaDto {
 
 /** Kết quả đánh giá thiết kế toàn MR (T3). */
 export type DesignVerdict = "accept" | "conditional" | "rework";
-export interface DesignConcernDto { area: string | null; severity: "info" | "minor" | "major"; text: string }
+export interface DesignConcernDto {
+  area: string | null; severity: "info" | "minor" | "major"; text: string;
+  /** Dẫn chứng đã đối chiếu với checkout (code cắt từ file). Thiếu = chưa xác minh được, không tính điểm. */
+  file?: string | null; line?: number | null; evidence?: string | null;
+}
 export interface DesignReviewDto {
   verdict: DesignVerdict;
   summary: string;

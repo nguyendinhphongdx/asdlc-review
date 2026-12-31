@@ -69,6 +69,7 @@ export function repoRuleChecks(rules: AppliedRule[], aiChecks: RuleCheck[], find
     const ai = aiChecks.find((c) => c.ruleId === r.id);
     const base = { ruleId: r.id, category: "repo", categoryName: "Luật của repo", title: `${r.text} (${r.source})`, severity: r.level === "must" ? ("major" as const) : ("minor" as const) };
     if (hits.length) return { ...base, status: "fail" as const, note: hits[0]!.title };
+    if (ai?.status === "fail" && findings.some((f) => f.ruleId === r.id && f.kind === "question")) return { ...base, status: "unchecked" as const, note: ai.note };
     if (ai) return { ...base, status: ai.status === "fail" ? ("pass" as const) : ai.status, note: ai.note };
     return { ...base, status: "unchecked" as const, note: "AI không báo cáo luật này" };
   });

@@ -10,7 +10,7 @@ export interface OpenAiOptions {
 
 export const openAiDescriptor: ProviderDescriptor = {
   id: "openai-compatible", label: "OpenAI-compatible API", kind: "cloud",
-  capabilities: { review: true, chat: true, repoAccess: false, chatTools: false, images: false },
+  capabilities: { review: true, chat: true, repoAccess: false, shell: false, chatTools: false, images: false },
   auth: { type: "apiKey", optional: true, keyId: "openai", envName: "OPENAI_API_KEY", note: "Server nội bộ (Ollama, LM Studio…) thường không cần khoá. Địa chỉ server đặt bằng biến OPENAI_BASE_URL." },
   models: [
     { value: "gpt-6.3-astra", label: "GPT-6.3 Astra (mạnh nhất)" },

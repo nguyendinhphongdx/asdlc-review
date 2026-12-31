@@ -19,7 +19,7 @@ type RunInput = Parameters<Provider["run"]>[0];
 
 export const claudeCliDescriptor: ProviderDescriptor = {
   id: "claude-cli", label: "Claude Code CLI", kind: "cli",
-  capabilities: { review: true, chat: true, repoAccess: true, chatTools: true, images: true },
+  capabilities: { review: true, chat: true, repoAccess: true, shell: false, chatTools: true, images: true },
   auth: { type: "none" },
   models: [
     { value: "claude-opus-5-5", label: "Claude Opus 5.5 (mạnh nhất, đắt)" },

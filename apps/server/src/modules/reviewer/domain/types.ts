@@ -1,3 +1,4 @@
+import type { MrRange } from "./checkout-prompt.js";
 import type { ChangeAreaDto, DesignReviewDto, Finding, MrKind, OverviewBlock, ProviderInfoDto, RawReview, Rubric } from "@mrd/contracts";
 
 /** Ảnh dán vào chat (base64, không kèm tiền tố data:). */
@@ -32,6 +33,8 @@ export interface ReviewRequest {
   workdir: string;
   /** Trần chi phí (USD) cho lần này, hiện chỉ Claude CLI hỗ trợ; 0/bỏ trống = không giới hạn. */
   maxBudgetUsd?: number;
+  /** Commit base/head của MR, để agent tự xem đúng thay đổi trong checkout. */
+  range?: MrRange;
   mr: { iid: number; title: string; description: string; author: string; sourceBranch: string; targetBranch: string; webUrl: string };
   rubric: Rubric;
   harness: { files: ReviewHarnessFile[]; tree: string; discovered: string[] };
@@ -72,7 +75,7 @@ export interface ReviewRequest {
    * Lượt tổng hợp của MR đã review theo khu vực: `diff` chỉ là bản tóm lược (file, số dòng, hunk), finding các khu vực
    * đã nằm trong `staticFindings`. Thêm bản đồ khu vực, thiết kế hiện tại (T2) và đánh giá thiết kế (T3).
    */
-  synthesis?: { areas: ChangeAreaDto[]; designMaps: { area: string; text: string }[]; design?: DesignReviewDto | null };
+  synthesis?: { areas: ChangeAreaDto[]; designMaps: { area: string; text: string }[]; design?: DesignReviewDto | null; /** Finding lượt khu vực nêu về file của khu vực khác: chưa ai kiểm, lượt tổng hợp phải tự xác minh. */ leads?: { title: string; why: string; file: string; line: number | null; from: string }[] };
 }
 
 export interface ActivityEvent { kind: "tool" | "ai"; message: string }
@@ -112,6 +115,7 @@ export interface SharedReview {
 /** T2: yêu cầu mô tả thiết kế hiện tại của một khu vực. */
 export interface UnderstandRequest {
   provider: ProviderId; model?: string; workdir: string; maxBudgetUsd?: number; language: string;
+  range?: MrRange;
   mr: { title: string; description: string };
   area: { label: string; files: string[] };
   diff: string;
@@ -122,6 +126,7 @@ export interface UnderstandRequest {
 /** T3: yêu cầu đánh giá thiết kế toàn MR. */
 export interface DesignRequest {
   provider: ProviderId; model?: string; workdir: string; maxBudgetUsd?: number; language: string;
+  range?: MrRange;
   mr: { title: string; description: string };
   areas: ChangeAreaDto[];
   designMaps: { area: string; text: string }[];

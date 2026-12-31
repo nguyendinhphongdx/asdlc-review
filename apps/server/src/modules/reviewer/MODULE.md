@@ -32,6 +32,7 @@ Không cần port ngoài (I/O qua `infra/`: tiến trình CLI, HTTP).
 ## Quyết định
 - AI chỉ trả findings; không bao giờ tự cho điểm.
 - Agent CLI chạy trong worktree chỉ-đọc, chỉ cho phép Read/Grep/Glob, `permission-mode dontAsk`, chỉ nạp setting `project`; file có thể thực thi lệnh đã bị `workspace` gỡ.
+- Prompt nêu SHA base/head của MR (`range`). Provider có `capabilities.shell` (Codex) nhận thêm lệnh `git diff base...head`; `git diff` trần chỉ so với working tree nên luôn trống. Codex trên Windows được nhắc đọc file bằng UTF-8 (`domain/codex-shell.ts`).
 - Prompt coi diff/file repo là dữ liệu không tin cậy (chống prompt injection).
 - Provider HTTP không có công cụ đọc repo: harness được nhồi đủ nội dung vào prompt.
 - AI không giữ phiên giữa các vòng (`--no-session-persistence`): mọi "trí nhớ" đến từ bộ nhớ repo, ghi chú MR và `previousRound` trong prompt.
@@ -40,7 +41,7 @@ Không cần port ngoài (I/O qua `infra/`: tiến trình CLI, HTTP).
 - Thử lại một lần khi JSON sai schema; lỗi hạ tầng (CLI, mạng) không thử lại ở đây.
 
 ## Provider tự mô tả (quy ước mở rộng)
-Mỗi provider khai báo một `ProviderDescriptor` cạnh bản cài đặt (`infra/*.ts`): `capabilities` (review, chat, repoAccess, chatTools, images), `auth` (`none` hoặc `apiKey{keyId, envName, optional}`) và `models` gợi ý. Code khác **không so tên provider** mà đọc khả năng: prompt đưa harness vào hay để agent tự đọc theo `repoAccess`; chat mở công cụ theo `chatTools`; ảnh theo `images`.
+Mỗi provider khai báo một `ProviderDescriptor` cạnh bản cài đặt (`infra/*.ts`): `capabilities` (review, chat, repoAccess, shell, chatTools, images), `auth` (`none` hoặc `apiKey{keyId, envName, optional}`) và `models` gợi ý. Code khác **không so tên provider** mà đọc khả năng: prompt đưa harness vào hay để agent tự đọc theo `repoAccess`; chat mở công cụ theo `chatTools`; ảnh theo `images`.
 
 **Gemini API** (`infra/gemini-api.ts`): lượt review gửi schema qua `responseJsonSchema` (API từ chối thì bỏ schema và nhớ cho model đó), `maxOutputTokens` 65 536 (bị từ chối thì hạ 32 768), thử lại 429 tạm thời/5xx/lỗi mạng với độ trễ tăng dần (hết hạn mức tháng/ngày thì không thử lại), phản hồi rỗng kiểu `MALFORMED…` gọi lại một lần, JSON bị cắt (`MAX_TOKENS`) báo rõ thay vì lỗi JSON khó hiểu, hỗ trợ `signal` để nút Dừng huỷ được lượt đang chờ. Token tính cả phần suy luận (đầu ra) và tách phần cache khỏi đầu vào.
 

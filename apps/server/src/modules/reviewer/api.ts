@@ -72,6 +72,8 @@ export function createReviewerModule(deps: ReviewerDeps): ReviewerApi {
   ];
   const providers: Record<ProviderId, Provider> = Object.fromEntries(registry.map((r) => [r.provider.descriptor.id, r.provider]));
 
+  const shellOf = (id: ProviderId) => providers[id]?.descriptor.capabilities.shell ?? false;
+
   /** Gọi provider với một schema riêng, thử lại một lần khi JSON sai; lỗi hạ tầng không thử lại. */
   async function structured<T>(req: { provider: ProviderId; model?: string | undefined; workdir: string; maxBudgetUsd?: number | undefined; onActivity?: ReviewRequest["onActivity"]; signal?: AbortSignal | undefined }, prompt: { system: string; user: string }, schema: object, parse: (text: string) => T): Promise<{ value: T; usage: ReviewUsage }> {
     const provider = providers[req.provider];
@@ -129,7 +131,7 @@ export function createReviewerModule(deps: ReviewerDeps): ReviewerApi {
       if (!provider) throw new ModuleError("reviewer", "invalid_input", `Provider không hỗ trợ: ${req.provider}`);
       const agentic = provider.descriptor.capabilities.repoAccess;
       const system = buildSystemPrompt(req.rubric, agentic, req.focus ? "area" : undefined);
-      const user = buildUserPrompt(req, agentic);
+      const user = buildUserPrompt(req, agentic, provider.descriptor.capabilities.shell);
       deps.logger?.info("gọi provider AI", { provider: provider.descriptor.id, promptChars: system.length + user.length });
       return reviewWith(req, provider, user, (u) => provider.run({ model: req.model, system, user: u, workdir: req.workdir, maxBudgetUsd: req.maxBudgetUsd, onActivity: req.onActivity, ...(req.signal ? { signal: req.signal } : {}) }));
     },
@@ -140,7 +142,7 @@ export function createReviewerModule(deps: ReviewerDeps): ReviewerApi {
       const agentic = provider.descriptor.capabilities.repoAccess;
       const started = Date.now();
       // System prompt giống hệt nhau cho mọi nhánh; hướng dẫn riêng của lượt khu vực đi trong user message.
-      const context = `${buildSharedContext({ ...req, diff: "", omittedFiles: [], staticFindings: [] }, agentic)}\n\n# Preparation turn\nThis is not the review yet. Read the harness files listed above that could apply to this merge request, so that the review tasks which follow can rely on them without reading them again. Then return the JSON object with every string empty, every array empty and null for nullable fields.`;
+      const context = `${buildSharedContext({ ...req, diff: "", omittedFiles: [], staticFindings: [] }, agentic, provider.descriptor.capabilities.shell)}\n\n# Preparation turn\nThis is not the review yet. Read the harness files listed above that could apply to this merge request, so that the review tasks which follow can rely on them without reading them again. Then return the JSON object with every string empty, every array empty and null for nullable fields.`;
       const session = await provider.openShared({ model: req.model, system: buildSystemPrompt(req.rubric, agentic), context, workdir: req.workdir, maxBudgetUsd: req.maxBudgetUsd, onActivity: req.onActivity, ...(req.signal ? { signal: req.signal } : {}) });
       if (!session) return null;
       const { opening } = session;
@@ -155,7 +157,7 @@ export function createReviewerModule(deps: ReviewerDeps): ReviewerApi {
     },
 
     async understand(req) {
-      const r = await structured(req, buildUnderstandPrompt(req), UNDERSTAND_JSON_SCHEMA, (t) => parseUnderstandText(t).text.slice(0, 4000));
+      const r = await structured(req, buildUnderstandPrompt(req, shellOf(req.provider)), UNDERSTAND_JSON_SCHEMA, (t) => parseUnderstandText(t).text.slice(0, 4000));
       return { text: r.value, usage: r.usage };
     },
     async extractRules(req) {
@@ -169,7 +171,7 @@ export function createReviewerModule(deps: ReviewerDeps): ReviewerApi {
       return { replies: r.value.replies.filter((x) => known.delete(x.id)), usage: r.usage };
     },
     async assessDesign(req) {
-      const r = await structured(req, buildDesignPrompt(req), DESIGN_JSON_SCHEMA, parseDesignText);
+      const r = await structured(req, buildDesignPrompt(req, shellOf(req.provider)), DESIGN_JSON_SCHEMA, parseDesignText);
       const known = new Set(req.areas.map((a) => a.label));
       const d = r.value;
       return { design: { verdict: d.verdict, summary: d.summary, concerns: d.concerns.map((c) => ({ ...c, area: c.area && known.has(c.area) ? c.area : null })).slice(0, 20), focus: d.focus.filter((f) => known.has(f)), splitSuggestion: d.splitSuggestion }, usage: r.usage };

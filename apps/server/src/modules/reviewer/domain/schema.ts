@@ -159,7 +159,7 @@ export const DESIGN_JSON_SCHEMA = {
   properties: {
     verdict: { type: "string", enum: ["accept", "conditional", "rework"] },
     summary: { type: "string" },
-    concerns: { type: "array", items: { type: "object", additionalProperties: false, required: ["area", "severity", "text"], properties: { area: nullable("string"), severity: { type: "string", enum: ["info", "minor", "major"] }, text: { type: "string" } } } },
+    concerns: { type: "array", items: { type: "object", additionalProperties: false, required: ["area", "severity", "text", "file", "evidence"], properties: { area: nullable("string"), severity: { type: "string", enum: ["info", "minor", "major"] }, text: { type: "string" }, file: nullable("string"), evidence: nullable("string") } } },
     focus: { type: "array", items: { type: "string" } },
     splitSuggestion: { type: "string" },
   },
@@ -182,7 +182,7 @@ export const UnderstandSchema = z.object({ text: z.string().min(1) });
 export const DesignSchema = z.object({
   verdict: z.enum(["accept", "conditional", "rework"]).catch("conditional"),
   summary: z.string().default(""),
-  concerns: z.array(z.object({ area: z.string().nullish().transform((a) => a ?? null), severity: z.enum(["info", "minor", "major"]).catch("minor"), text: z.string() })).default([]),
+  concerns: z.array(z.object({ area: z.string().nullish().transform((a) => a ?? null), severity: z.enum(["info", "minor", "major"]).catch("minor"), text: z.string(), file: z.string().nullish().catch(null), evidence: z.string().nullish().catch(null) })).default([]),
   focus: z.array(z.string()).default([]),
   splitSuggestion: z.string().default(""),
 });

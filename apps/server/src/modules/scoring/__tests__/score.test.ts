@@ -127,6 +127,11 @@ describe("checklist theo rule", () => {
     const none = buildChecklist(rubric, [], []);
     assert.ok(none.every((c) => c.status === "unchecked"));
   });
+  it("AI báo vi phạm nhưng finding chỉ còn là câu hỏi: chưa kết luận, không tính là đạt", async () => {
+    const { buildChecklist } = await import("../domain/checklist.js");
+    const out = buildChecklist(rubric, [{ ruleId: "CON-01", status: "fail", note: "nghi vi phạm" }], [f({ ruleId: "CON-01", kind: "question" })]);
+    assert.equal(out.find((c) => c.ruleId === "CON-01")!.status, "unchecked");
+  });
   it("AI tự khai pass cho rule đã có finding thì vẫn là fail", async () => {
     const { buildChecklist } = await import("../domain/checklist.js");
     const out = buildChecklist(rubric, [{ ruleId: "CON-01", status: "pass", note: "ok" }], [f({ ruleId: "CON-01", title: "vi phạm" })]);

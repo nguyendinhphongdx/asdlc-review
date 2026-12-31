@@ -1,6 +1,7 @@
 import { inlinedHarness } from "./harness-inline.js";
 import { viewFor, type Rubric } from "@mrd/contracts";
 import { blocksPrompt } from "./blocks.js";
+import { checkoutBlock } from "./checkout-prompt.js";
 import type { ReviewRequest } from "./types.js";
 
 const LANG_NAME: Record<string, string> = { vi: "Vietnamese (tiếng Việt)", en: "English" };
@@ -44,6 +45,7 @@ How to work:
 
 Rules for findings:
 - Each finding must be grounded in real code: give the file path and the line number in the NEW version of the file (a line that appears in the diff) whenever the issue is localized. Quote the evidence briefly. Never invent files, lines, APIs or rules.
+- An issue counts only when it has "file" and "evidence" found in that file; otherwise it is shown to the author as a question. When the problem is something missing (a test, a check, a migration), quote the changed code that needs it.
 - ruleId must be one of the rubric ids (or null). Choose the most specific one. severity must follow the rubric severity definitions; do not inflate. confidence (0..1) is how sure you are the issue is real.
 - Report each ROOT CAUSE exactly once. When several places share the same underlying problem, raise ONE finding at the most representative location and mention the other places in its "why"/"suggestion"; never file the same problem again under another rule, file or wording. Use "blocker" only for what its definition says (wrong business behaviour, data loss, broken build, severe vulnerability); a UI inconsistency, a missing test, a rollout-order concern or a documentation gap is never a blocker.
 - Always explain WHY it matters (field "why"), give a concrete "suggestion" when you can, and when the author's intent or reason is unclear ask a short "question" (kind "question" or an issue with a question) in the spirit of "why did you choose X instead of Y?".
@@ -86,15 +88,16 @@ const fenced = (tag: string, body: string) => `<${tag}>\n${body}\n</${tag}>`;
  * Prompt = phần chung của cả MR (giống hệt nhau ở mọi lượt gọi) + phần riêng của lượt này.
  * Phần chung phải đứng trước: prefix cache của provider và session dùng chung chỉ ăn được đoạn đầu trùng nhau.
  */
-export function buildUserPrompt(req: ReviewRequest, agentic: boolean): string {
-  return `${buildSharedContext(req, agentic)}\n\n${buildTaskPrompt(req)}`;
+export function buildUserPrompt(req: ReviewRequest, agentic: boolean, shell = false): string {
+  return `${buildSharedContext(req, agentic, shell)}\n\n${buildTaskPrompt(req)}`;
 }
 
 /** MR, rubric, harness, bộ nhớ, ghi chú, vòng trước, cây thư mục. Không được chứa gì phụ thuộc khu vực/diff. */
-export function buildSharedContext(req: ReviewRequest, agentic: boolean): string {
+export function buildSharedContext(req: ReviewRequest, agentic: boolean, shell = false): string {
   const { mr, stats } = req;
   const parts: string[] = [];
   parts.push(`# Merge request !${mr.iid}: ${mr.title}\nAuthor: ${mr.author} · ${mr.sourceBranch} → ${mr.targetBranch}\nStats: ${stats.filesChanged} files, +${stats.additions}/-${stats.deletions}\n${fenced("mr_description", mr.description.trim() || "(empty)")}`);
+  if (agentic && req.range) parts.push(checkoutBlock(req.range, shell));
   parts.push(`# Rubric: ${req.rubric.name} v${req.rubric.version}\n${rubricBlock(req.rubric)}`);
 
   const files = req.harness.files;
@@ -144,7 +147,7 @@ export function buildTaskPrompt(req: ReviewRequest): string {
   }
   if (req.synthesis) {
     const sy = req.synthesis;
-    parts.push(`# This MR was reviewed area by area (large MR)\nThe diff below is only a DIGEST (files, sizes, touched symbols). Findings already found per area are listed afterwards as recorded findings: do not repeat them; use them and the area map to judge the MR as a whole. Open files with the tools when a claim needs checking. Produce the overview, diagrams (when requested), the checklist and any CROSS-AREA findings (design, consistency between areas, missing tests/docs for the whole change).\n${sy.areas.map((a) => `- ${a.label}: ${a.files.length} files, +${a.additions}/-${a.deletions}, risk ${a.risk}${a.dependsOn.length ? `, imports ${a.dependsOn.join(", ")}` : ""}`).join("\n")}${sy.designMaps.length ? `\n\n# Current design per area (before the MR)\n${sy.designMaps.map((m) => fenced(`design_map area="${m.area}"`, m.text)).join("\n")}` : ""}${sy.design ? `\n\n# Design review result (verdict ${sy.design.verdict})\n${sy.design.summary}${sy.design.concerns.length ? `\n${sy.design.concerns.map((c) => `- [${c.severity}] ${c.area ?? "cross-area"}: ${c.text}`).join("\n")}` : ""}${sy.design.splitSuggestion ? `\nSplit suggestion: ${sy.design.splitSuggestion}` : ""}` : ""}`);
+    parts.push(`# This MR was reviewed area by area (large MR)\nThe diff below is only a DIGEST (files, sizes, touched symbols). Findings already found per area are listed afterwards as recorded findings: do not repeat them; use them and the area map to judge the MR as a whole. Every file in the digest was changed by this merge request. Open files with the tools when a claim needs checking. Produce the overview, diagrams (when requested), the checklist and any CROSS-AREA findings (design, consistency between areas, missing tests/docs for the whole change).\n${sy.areas.map((a) => `- ${a.label}: ${a.files.length} files, +${a.additions}/-${a.deletions}, risk ${a.risk}${a.dependsOn.length ? `, imports ${a.dependsOn.join(", ")}` : ""}`).join("\n")}${sy.designMaps.length ? `\n\n# Current design per area (before the MR)\n${sy.designMaps.map((m) => fenced(`design_map area="${m.area}"`, m.text)).join("\n")}` : ""}${sy.design ? `\n\n# Design review result (verdict ${sy.design.verdict})\n${sy.design.summary}${sy.design.concerns.length ? `\n${sy.design.concerns.map((c) => `- [${c.severity}] ${c.area ?? "cross-area"}: ${c.text}`).join("\n")}` : ""}${sy.design.splitSuggestion ? `\nSplit suggestion: ${sy.design.splitSuggestion}` : ""}` : ""}${sy.leads?.length ? `\n\n# Unverified leads\nAn area reviewer noticed these in a file outside its own area. Nobody checked them: open the code, and report one as a finding only if it is real and not already recorded.\n${sy.leads.map((l) => `- ${l.file}${l.line ? `:${l.line}` : ""} ${l.title}: ${l.why.replace(/\s+/g, " ").slice(0, 300)} (from ${l.from})`).join("\n")}` : ""}`);
   }
   if (req.staticFindings.length) {
     parts.push(`# Static analysis findings already recorded (verify, do not duplicate)\n${req.staticFindings.map((f) => `- [${f.severity}] ${f.ruleId ?? "-"} ${f.title}${f.file ? ` @ ${f.file}${f.lineStart ? `:${f.lineStart}` : ""}` : ""}`).join("\n")}`);

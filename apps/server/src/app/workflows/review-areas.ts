@@ -1,5 +1,6 @@
 import type { AreaPassDto, ChangeAreaDto, DesignMapDto, DesignReviewDto, Finding, Rubric } from "@mrd/contracts";
 import type { Modules } from "../modules.js";
+import { verifyConcerns } from "./evidence.js";
 
 type ReviewReq = Parameters<Modules["reviewer"]["review"]>[0];
 type Shared = NonNullable<Awaited<ReturnType<Modules["reviewer"]["openShared"]>>>;
@@ -30,6 +31,7 @@ export interface AreaFlowInput {
   maxBudgetUsd: number | undefined;
   repoId: string;
   baseSha: string;
+  headSha: string;
   rubric: Rubric;
   mr: { title: string; description: string };
   areas: ChangeAreaDto[];
@@ -53,10 +55,14 @@ export interface AreaFlowResult {
   harnessUsed: string[];
   costUsd: number;
   tokens: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number } | null;
+  /** Finding lượt khu vực nêu về file ngoài khu của mình: chưa kiểm, chuyển cho lượt tổng hợp xác minh. */
+  leads: { title: string; why: string; file: string; line: number | null; from: string }[];
   /** File thực sự chưa được soi (quá lớn để nhét vừa một lượt). */
   omitted: string[];
 }
 
+/** Đổi tiền tố khi prompt T2 đổi, để không dùng lại mô tả cũ (vd. bản đọc sai bảng mã trên Windows). */
+const mapKey = (a: ChangeAreaDto) => `v2:${a.id}`;
 const needsMap = (a: ChangeAreaDto) => a.files.some((f) => f.role === "logic") && (a.risk >= 0.2 || a.additions + a.deletions >= 80);
 const areaDiff = (a: ChangeAreaDto, byFile: Map<string, string>, max: number) => {
   let out = "";
@@ -73,7 +79,7 @@ const sumTokens = (a: AreaFlowResult["tokens"], b: { inputTokens: number; output
 export async function reviewByAreas(i: AreaFlowInput): Promise<AreaFlowResult> {
   const { m, emit } = i;
   const conc = i.concurrency ?? 3;
-  const common = { provider: i.provider, model: i.model, workdir: i.workdir, maxBudgetUsd: i.maxBudgetUsd, language: i.rubric.language, ...(i.signal ? { signal: i.signal } : {}) };
+  const common = { provider: i.provider, model: i.model, workdir: i.workdir, maxBudgetUsd: i.maxBudgetUsd, language: i.rubric.language, range: { baseSha: i.baseSha, headSha: i.headSha }, ...(i.signal ? { signal: i.signal } : {}) };
   let costUsd = 0;
   let tokens: AreaFlowResult["tokens"] = null;
   const addUsage = (u: { costUsd: number | null; tokens?: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number } | undefined }) => { costUsd += u.costUsd ?? 0; tokens = sumTokens(tokens, u.tokens); };
@@ -85,13 +91,13 @@ export async function reviewByAreas(i: AreaFlowInput): Promise<AreaFlowResult> {
   await pool(toMap, conc, async (a) => {
     i.signal?.throwIfAborted();
     try {
-      const hit = await m.reviews.getDesignMap(i.repoId, i.baseSha, a.id);
+      const hit = await m.reviews.getDesignMap(i.repoId, i.baseSha, mapKey(a));
       if (hit) { maps.push({ area: a.label, text: hit, cached: true }); emit("info", `T2 · ${a.label}: dùng bản đã lưu (cùng base ${i.baseSha.slice(0, 8)})`); return; }
       const r = await m.reviewer.understand({ ...common, mr: i.mr, area: { label: a.label, files: a.files.map((f) => f.path) }, diff: areaDiff(a, i.byFile, 20_000), harnessText: i.harnessText, onActivity: (e) => emit(e.kind, `[${a.label}] ${e.message}`) });
       addUsage(r.usage);
       i.record?.("design_map", a.label, r.usage);
       maps.push({ area: a.label, text: r.text, cached: false });
-      await m.reviews.saveDesignMap(i.repoId, i.baseSha, a.id, r.text).catch(() => undefined);
+      await m.reviews.saveDesignMap(i.repoId, i.baseSha, mapKey(a), r.text).catch(() => undefined);
       emit("info", `T2 · ${a.label}: đã mô tả thiết kế hiện tại (${r.text.length} ký tự)`);
     } catch (err) {
       if (i.signal?.aborted) throw err;
@@ -108,7 +114,9 @@ export async function reviewByAreas(i: AreaFlowInput): Promise<AreaFlowResult> {
     const r = await m.reviewer.assessDesign({ ...common, mr: i.mr, areas: i.areas, designMaps: maps.map((x) => ({ area: x.area, text: x.text })), digest: m.analysis.digest(i.areas, i.byFile), harnessText: i.harnessText, onActivity: (e) => emit(e.kind, `[thiết kế] ${e.message}`) });
     addUsage(r.usage);
     i.record?.("design", "Toàn MR", r.usage);
-    design = r.design;
+    const seen = await verifyConcerns(i.workdir, r.design.concerns, new Set(i.areas.flatMap((a) => a.files.map((f) => f.path))), m.analysis.anchorEvidence);
+    if (seen.dropped.length) emit("warn", `T3 · Bỏ ${seen.dropped.length} mối quan tâm vì không tìm thấy dẫn chứng trong code: ${seen.dropped.map((c) => `${clip(c.text, 80)} (${c.file})`).join("; ")}`);
+    design = { ...r.design, concerns: seen.concerns };
     emit("info", `T3 · Thiết kế: ${design.verdict}${design.concerns.length ? `, ${design.concerns.length} mối quan tâm` : ""}${design.focus.length ? `, trọng tâm: ${design.focus.join(", ")}` : ""}`);
   } catch (err) {
     if (i.signal?.aborted) throw err;
@@ -145,6 +153,7 @@ export async function reviewByAreas(i: AreaFlowInput): Promise<AreaFlowResult> {
   }
   const mapOf = new Map(maps.map((x) => [x.area, x.text]));
   const findings: Finding[] = [];
+  const leads: AreaFlowResult["leads"] = [];
   const harnessUsed = new Set<string>();
   const perArea = new Map<string, { files: number; findings: number; cost: number }>();
   let failed = 0;
@@ -163,9 +172,12 @@ export async function reviewByAreas(i: AreaFlowInput): Promise<AreaFlowResult> {
       });
       addUsage(r.usage);
       i.record?.("area", tag, r.usage);
-      // Chỉ nhận finding thuộc file của lượt này (hoặc không gắn file); AI có thể lạc sang khu vực khác.
+      // Chỉ nhận finding thuộc file của lượt này (hoặc không gắn file); phần lạc sang khu vực khác để lượt tổng hợp kiểm lại.
       const mine = r.review.findings.filter((f) => !f.file || job.files.includes(f.file)).map((f): Finding => ({ ...f, source: "ai" }));
       findings.push(...mine);
+      const away = r.review.findings.filter((f) => f.kind !== "praise" && f.file && !job.files.includes(f.file));
+      leads.push(...away.map((f) => ({ title: f.title, why: f.why, file: f.file!, line: f.lineStart ?? null, from: tag })));
+      if (away.length) emit("info", `T4 · ${tag}: ${away.length} finding về file ngoài khu vực, chuyển cho lượt tổng hợp kiểm lại: ${away.map((f) => `${f.title} (${f.file})`).join("; ")}`);
       for (const h of r.review.harnessUsed) harnessUsed.add(h);
       const s = perArea.get(job.area.label) ?? { files: 0, findings: 0, cost: 0 };
       perArea.set(job.area.label, { files: s.files + job.files.length, findings: s.findings + mine.length, cost: s.cost + (r.usage.costUsd ?? 0) });
@@ -180,7 +192,7 @@ export async function reviewByAreas(i: AreaFlowInput): Promise<AreaFlowResult> {
   if (jobs.length && failed === jobs.length) throw new Error("Mọi lượt review theo khu vực đều lỗi (xem nhật ký ở trên).");
 
   const passes: AreaPassDto[] = i.areas.map((a) => { const s = perArea.get(a.label); return { area: a.label, files: s?.files ?? 0, findings: s?.findings ?? 0, costUsd: s ? Number(s.cost.toFixed(4)) : null, omitted: omittedBy.get(a.label) ?? [] }; });
-  return { findings: dedupe(findings), passes, maps, design, harnessUsed: [...harnessUsed], costUsd, tokens, omitted: [...new Set(omitted)] };
+  return { findings: dedupe(findings), leads: leads.slice(0, 15), passes, maps, design, harnessUsed: [...harnessUsed], costUsd, tokens, omitted: [...new Set(omitted)] };
 }
 
 const dedupe = (fs: Finding[]) => {
@@ -205,6 +217,7 @@ const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n).rep
 
 /**
  * Mối quan tâm cấp thiết kế (major/minor) của T3 thành finding để tính vào điểm; `info` chỉ hiện ở báo cáo. Tối đa 5.
+ * Mục chưa có dẫn chứng trong code (`verifyConcerns`) chỉ là câu hỏi cho tác giả, không trừ điểm.
  * Mối quan tâm mà finding ở dòng code (`others`) đã nói tới thì bỏ: nếu không cùng một lỗi bị trừ điểm và hiện hai lần.
  */
 export function designFindings(design: DesignReviewDto | null, rubric: Rubric, others: Finding[] = []): Finding[] {
@@ -217,11 +230,12 @@ export function designFindings(design: DesignReviewDto | null, rubric: Rubric, o
     .map((c): Finding => {
       const [first = "", ...rest] = c.text.split(/(?<=[.!?。])\s+/);
       const fits = first.length <= 110;
+      const proven = Boolean(c.file && c.evidence);
       return {
-        category: cat.id, ruleId: null, severity: c.severity === "major" ? "major" : "minor", kind: "issue",
+        category: cat.id, ruleId: null, severity: c.severity === "major" ? "major" : "minor", kind: proven ? "issue" : "question",
         title: `Thiết kế${c.area ? ` (${c.area})` : ""}: ${clip(first, 110)}`,
         // Tiêu đề đã gồm trọn câu đầu thì "vì sao" chỉ giữ phần còn lại, tránh lặp cả đoạn.
-        file: null, why: fits ? rest.join(" ") : c.text, confidence: 0.7, source: "ai",
+        ...(proven ? { file: c.file, lineStart: c.line, evidence: c.evidence } : { file: null, question: c.text }), why: fits ? rest.join(" ") : c.text, confidence: 0.7, source: "ai",
       };
     });
 }

@@ -1,6 +1,6 @@
 import { authorRepliedSince, readForReview } from "../discussion.js";
 import { checkMrDescription, descriptionFindings } from "./mr-description.js";
-import { verifyEvidence } from "./evidence.js";
+import { collectAiFindings } from "./collect-findings.js";
 import { publishReview } from "./publish-review.js";
 import { blockerCount, isPassed, staysQuiet } from "../pass.js";
 import { prepareRules, repoRuleChecks } from "./repo-rules.js";
@@ -8,7 +8,7 @@ import { headMoved, stopReason, SUPERSEDED } from "./supersede.js";
 import { harnessReportFor, harnessSummary } from "./harness-usage.js";
 import { answerPending } from "./thread-replies.js";
 import { canBuildOn, carryOverFindings, mergeChecks } from "./incremental.js";
-import { designFindings, reviewByAreas, type AreaFlowResult } from "./review-areas.js";
+import { reviewByAreas, type AreaFlowResult } from "./review-areas.js";
 import { viewFor, type AreaReportDto, type Finding, type ReviewJobData, type ReviewReport } from "@mrd/contracts";
 import { ModuleError } from "../../kernel/errors.js";
 import type { ProgressHub } from "../progress.js";
@@ -156,7 +156,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       const repoRules = await prepareRules({ m, enabled: settings.repoRules, repoId: repo.id, harness, changed: ws.numstat.map((n) => n.file), ai: { provider, model, workdir: dir, maxBudgetUsd: settings.maxBudgetUsd, signal }, record: (u) => record("review", "Rút luật repo", u), emit: (level, msg) => emit("harness", level, msg) });
       emit("harness", "info", harnessSummary(harness, agentic, repoRules.files));
       const baseReq = {
-        provider, model, workdir: dir, maxBudgetUsd: settings.maxBudgetUsd,
+        provider, model, workdir: dir, maxBudgetUsd: settings.maxBudgetUsd, range: { baseSha: ws.baseSha, headSha: ws.headSha },
         mr: { iid: mr.iid, title: mr.title, description: mr.description, author: mr.authorUsername, sourceBranch: mr.sourceBranch, targetBranch: mr.targetBranch, webUrl: mr.webUrl },
         rubric: fw.rubric,
         harness: { files: repoRules.files, tree: harness.tree, discovered: harness.discovered.map((d) => d.path) },
@@ -177,14 +177,14 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         try {
         const flow = await reviewByAreas({
           openShared: async () => (session.shared = await m.reviewer.openShared({ ...shared, onActivity: (a) => emit("review", a.kind, `[phiên chung] ${a.message}`) })),
-          m, record, ...(signal ? { signal } : {}), emit: (level, msg) => emit("review", level, msg), provider, model, workdir: dir, maxBudgetUsd: settings.maxBudgetUsd, repoId: repo.id, baseSha: ws!.baseSha, rubric: fw.rubric,
+          m, record, ...(signal ? { signal } : {}), emit: (level, msg) => emit("review", level, msg), provider, model, workdir: dir, maxBudgetUsd: settings.maxBudgetUsd, repoId: repo.id, baseSha: ws!.baseSha, headSha: ws!.headSha, rubric: fw.rubric,
           mr: { title: mr.title, description: mr.description }, areas, byFile, diffBudget: cfg.diffBudgetChars, base: shared, staticFindings: analysis.findings,
           harnessText: harness.files.filter((f) => f.kind === "asdlc" || f.kind === "instructions").map((f) => `## ${f.path}\n${f.content}`).join("\n\n").slice(0, 24_000),
         });
         emit("review", "info", `Tổng hợp: ghép ${flow.findings.length} finding của ${areas.length} khu vực, vẽ tổng quan và checklist`);
         const ai = await (session.shared ?? m.reviewer).review({
           ...baseReq, diff: m.analysis.digest(areas, byFile), omittedFiles: flow.omitted, staticFindings: [...analysis.findings, ...flow.findings],
-          synthesis: { areas, designMaps: flow.maps.map((x) => ({ area: x.area, text: x.text })), design: flow.design },
+          synthesis: { areas, designMaps: flow.maps.map((x) => ({ area: x.area, text: x.text })), design: flow.design, leads: flow.leads },
         });
         record("synthesis", "", ai.usage);
         return { ai, flow };
@@ -204,13 +204,8 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       });
       // Dẫn chứng phải là code thật: đối chiếu với checkout trước khi chấm điểm và đăng.
       const changed = new Set(ws.numstat.map((n) => n.file));
-      const check = (list: Finding[]) => verifyEvidence(dir, list, changed, m.analysis.anchorEvidence);
-      const main = await check(ai.review.findings.map((x): Finding => ({ ...x, source: "ai" })));
-      const byArea = await check(f?.findings ?? []);
-      const dropped = [...main.dropped, ...byArea.dropped];
-      if (dropped.length) emit("review", "warn", `Bỏ ${dropped.length} finding vì không tìm thấy dẫn chứng trong code: ${dropped.slice(0, 5).map((d) => `${d.title} (${d.file})`).join("; ")}`);
-      const aiFindings = main.findings;
-      let findings: Finding[] = [...analysis.findings, ...descriptionFindings(mrDescription, fw.rubric.mrDescription, fw.rubric.categories[0]?.id ?? "scope"), ...(f ? [...byArea.findings, ...designFindings(f.design, fw.rubric, [...analysis.findings, ...byArea.findings, ...aiFindings])] : []), ...carried, ...aiFindings];
+      const fromAi = await collectAiFindings({ dir, changed, anchor: m.analysis.anchorEvidence, rubric: fw.rubric, main: ai.review.findings.map((x): Finding => ({ ...x, source: "ai" })), byArea: f?.findings ?? [], design: f?.design ?? null, statics: analysis.findings, emit: (level, msg) => emit("review", level, msg) });
+      let findings: Finding[] = [...analysis.findings, ...descriptionFindings(mrDescription, fw.rubric.mrDescription, fw.rubric.categories[0]?.id ?? "scope"), ...fromAi.byArea, ...fromAi.design, ...carried, ...fromAi.main];
       // Tác giả đã phản hồi trong luồng: đọc, đối chiếu code và soạn câu trả lời. Đã đạt ngưỡng thì dừng, không đôi co thêm.
       if ((job.trigger === "poll" || job.trigger === "webhook") && repo.autoReview && (await headMoved(m, mr))) control?.abort(runId, SUPERSEDED);
       signal?.throwIfAborted(); // dừng ở đây thì không đăng kết quả của commit cũ

@@ -23,6 +23,8 @@ total           = Σ weight_c × score_c / Σ weight_c
 total           = min(total, cap của mọi gate bị kích hoạt)
 ```
 
+- Finding AI loại `issue` phải có **file và dẫn chứng khớp với code trong checkout** mới trừ điểm. Dẫn chứng không có trong file → bỏ finding; không có dẫn chứng (kể cả mối quan tâm của lượt thiết kế) → chuyển thành `question`.
+- MR review theo khu vực: finding của lượt tổng hợp trùng với lượt khu vực (cùng file, cách nhau ≤ 40 dòng, tiêu đề giống nhau) chỉ giữ bản của lượt khu vực.
 - Finding loại `question` / `praise` không trừ điểm (vẫn được comment cho tác giả).
 - Finding có `confidence < 0.4` không trừ điểm, chỉ hiển thị là "cần xác nhận".
 - Finding trùng nhau (cùng file + dòng + rule) chỉ tính một lần.

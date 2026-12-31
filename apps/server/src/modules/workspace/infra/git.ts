@@ -56,14 +56,19 @@ export async function removeWorktree(bareDir: string, wtDir: string) {
   await rm(wtDir, { recursive: true, force: true });
 }
 
+const UNSAFE_CONFIG = [".claude/settings.json", ".claude/settings.local.json", ".mcp.json", ".codex/config.toml"];
+
 /**
  * Code trong MR là dữ liệu không tin cậy. Agent CLI sẽ chạy trong worktree, nên gỡ các file cấu hình
  * có thể thực thi lệnh hoặc kết nối ra ngoài (hooks, MCP). Harness dạng tài liệu được giữ nguyên.
+ * File git đang theo dõi được đánh dấu `skip-worktree`: nếu không, `git status`/`git diff` trong checkout báo chúng
+ * bị xoá và agent tưởng đó là thay đổi của MR. Index này riêng của worktree nên không ảnh hưởng bare repo.
  */
 export async function sanitizeWorktree(dir: string) {
-  for (const f of [".claude/settings.json", ".claude/settings.local.json", ".mcp.json", ".codex/config.toml"]) {
-    await unlink(path.join(dir, f)).catch(() => undefined);
-  }
+  for (const f of UNSAFE_CONFIG) await unlink(path.join(dir, f)).catch(() => undefined);
+  const g = ["-c", "safe.bareRepository=all"];
+  const tracked = (await run("git", [...g, "ls-files", "-z", "--", ...UNSAFE_CONFIG], { cwd: dir })).stdout.split("\0").filter(Boolean);
+  if (tracked.length) await run("git", [...g, "update-index", "--skip-worktree", "--", ...tracked], { cwd: dir });
 }
 
 export async function diffAgainstBase(wtDir: string, baseSha: string, headSha: string) {

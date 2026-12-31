@@ -1,6 +1,6 @@
 import { lstat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
-import type { Finding } from "@mrd/contracts";
+import type { DesignConcernDto, Finding } from "@mrd/contracts";
 import type { AnalysisApi } from "../../modules/analysis/index.js";
 
 const MAX_BYTES = 1_000_000;
@@ -43,4 +43,19 @@ export async function verifyEvidence(dir: string, findings: Finding[], changedPa
     kept.push({ ...f, lineStart: a.lineStart ?? undefined, lineEnd: a.lineEnd ?? undefined, evidence: a.snippet ?? undefined });
   }
   return { findings: kept, dropped };
+}
+
+/** Như `verifyEvidence` cho mối quan tâm thiết kế: bỏ mục trích code không có thật; mục còn lại chỉ mang `evidence` khi đã khớp file. */
+export async function verifyConcerns(dir: string, concerns: DesignConcernDto[], changedPaths: ReadonlySet<string>, anchor: AnalysisApi["anchorEvidence"]): Promise<{ concerns: DesignConcernDto[]; dropped: DesignConcernDto[] }> {
+  const kept: DesignConcernDto[] = [];
+  const dropped: DesignConcernDto[] = [];
+  for (const c of concerns) {
+    const base = { area: c.area, severity: c.severity, text: c.text };
+    if (!c.file || !c.evidence?.trim()) { kept.push(base); continue; }
+    const r = await verifyEvidence(dir, [{ category: "design", severity: "minor", kind: "issue", title: c.text, why: "", file: c.file, evidence: c.evidence, confidence: 1, source: "ai" }], changedPaths, anchor);
+    const f = r.findings[0];
+    if (!f) dropped.push(c);
+    else kept.push(f.evidence ? { ...base, file: c.file, line: f.lineStart ?? null, evidence: f.evidence } : base);
+  }
+  return { concerns: kept, dropped };
 }

@@ -22,7 +22,7 @@ interface GeminiResponse {
 
 export const geminiApiDescriptor: ProviderDescriptor = {
   id: "gemini-api", label: "Gemini API (Google cloud)", kind: "cloud",
-  capabilities: { review: true, chat: true, repoAccess: false, chatTools: false, images: false },
+  capabilities: { review: true, chat: true, repoAccess: false, shell: false, chatTools: false, images: false },
   auth: { type: "apiKey", optional: false, keyId: "gemini", envName: "GEMINI_API_KEY", note: "Lấy ở Google AI Studio." },
   models: [
     { value: "gemini-4-carbon", label: "Gemini 4 Carbon (mạnh nhất, suy luận)" },

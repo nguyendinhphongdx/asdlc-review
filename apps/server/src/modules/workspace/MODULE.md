@@ -19,5 +19,5 @@ Không cần port.
 ## Quyết định
 - Không biết GitLab/GitHub: ref và token do app truyền vào.
 - Token chỉ truyền theo từng lệnh git (`http.extraHeader`), không ghi vào cấu hình repo.
-- Code MR là dữ liệu không tin cậy: gỡ `.claude/settings*.json`, `.mcp.json`, `.codex/config.toml` khỏi worktree trước khi agent CLI chạy.
+- Code MR là dữ liệu không tin cậy: gỡ `.claude/settings*.json`, `.mcp.json`, `.codex/config.toml` khỏi worktree trước khi agent CLI chạy, rồi đặt `skip-worktree` cho file đang được theo dõi để `git status`/`git diff` không báo chúng bị xoá.
 - Khoá theo repo để fetch song song vào cùng một bare repo không đè nhau.
