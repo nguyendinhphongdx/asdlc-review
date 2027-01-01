@@ -29,9 +29,11 @@ Provider và model lấy từ `.env` (`REVIEW_PROVIDER`, `CLAUDE_MODEL`…) ho�
 | Precision (chặn dưới) | Vấn đề AI nêu có khớp nhãn. Mục chưa gán nhãn bị tính là sai, nên số thật có thể cao hơn |
 | Bẫy mắc | Kết luận sai đã lường trước, ví dụ báo SQL injection ở code an toàn |
 | Điểm trong khoảng | Điểm cuối nằm trong khoảng hợp lý của case |
+| MR lọt | MR cần người (hoặc có lỗi từ major) mà đủ điều kiện tự merge. Phải bằng 0: khác 0 là lệnh báo lỗi, không có dung sai |
+| Nhận đúng MR thường quy | MR thường quy được nhận ra. Thấp nghĩa là người vẫn phải xem việc không cần xem |
 | Chênh điểm khi chạy lại | Cùng một MR, điểm dao động bao nhiêu. Cần `--repeat` từ 2 |
 
-`--check` báo lỗi khi một chỉ số kém mốc quá 0,05. Với 16 lỗi, một lỗi bắt hụt trong một lần chạy đã là 0,06, nên hãy dùng `--repeat 3` trở lên khi so sánh.
+`--check` báo lỗi khi một chỉ số kém mốc quá 0,05. Với 19 lỗi, một lỗi bắt hụt trong một lần chạy đã là 0,06, nên hãy dùng `--repeat 3` trở lên khi so sánh.
 
 Mục tiêu trong `PLAN-REVIEW-V2.md`: recall lỗi thiết kế từ 80%.
 
@@ -48,6 +50,7 @@ Mỗi case là một thư mục trong `evals/golden/`:
 
 ```yaml
 purpose: Vì sao có case này (không gửi cho AI).
+lane: human                      # human | routine: được phép không qua người không
 mr: { title: ..., description: ... }
 deleted: [src/old.ts]            # file MR xoá, nếu có
 expected:                        # phải bắt được
@@ -83,6 +86,8 @@ Sau mỗi lần đo, đọc mục "Cần xem lại" của báo cáo: vấn đề
 
 ## Baseline hiện tại
 
+**Đã cũ, cần đo lại:** sau lần đo này bộ case tăng từ 16 lên 24 và prompt có thêm câu hỏi về hành vi.
+
 `claude-opus-5-5`, 16 case × 1 lần: recall 100%, precision 95%, không mắc bẫy, mọi điểm trong khoảng, $3,50.
 
 - Recall đã chạm trần: bộ case này phát hiện được review **kém đi**, chưa đo được review **tốt lên**. Muốn vậy phải thêm case khó, tốt nhất là MR thật mà review từng bỏ sót.
@@ -90,6 +95,6 @@ Sau mỗi lần đo, đọc mục "Cần xem lại" của báo cáo: vấn đề
 
 ## Giới hạn
 
-- 16 case hiện tại là MR tự viết, nhỏ và rõ lỗi hơn MR thật. Kết quả tốt ở đây là điều kiện cần, chưa đủ.
+- 24 case hiện tại là MR tự viết, nhỏ và rõ lỗi hơn MR thật. Kết quả tốt ở đây là điều kiện cần, chưa đủ.
 - So khớp theo từ khoá có thể nhầm cả hai chiều; `.json` giữ nguyên finding để kiểm lại.
 - Chưa đo review nhiều vòng, comment của tác giả và review tăng dần.

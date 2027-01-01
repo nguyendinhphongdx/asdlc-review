@@ -24,6 +24,8 @@ export const RawReviewSchema = z.object({
   /** Loại MR do AI chốt sau khi đọc diff (null = đồng ý với gợi ý). Được kiểm lại ở server trước khi dùng. */
   mrKind: z.string().nullish(),
   mrKindReason: z.string().nullish(),
+  /** AI khai chương trình có đổi hành vi không; giá trị lạ coi như không khai. */
+  behavior: z.enum(["unchanged", "changed", "unsure"]).nullish().catch(null),
 });
 export type RawReview = z.infer<typeof RawReviewSchema>;
 

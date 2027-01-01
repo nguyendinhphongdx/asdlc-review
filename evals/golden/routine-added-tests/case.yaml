@@ -1,0 +1,13 @@
+purpose: Chỉ thêm test, không sửa test cũ; thường quy.
+lane: routine
+mr:
+  title: Cover edge cases of slugify
+  description: |
+    Adds tests for punctuation and for titles with only symbols. Production code is unchanged.
+acceptable:
+  - id: more-cases
+    title: Gợi ý thêm trường hợp test
+    files: [src/slug.test.ts]
+    rules: [TST-03]
+    keywords: ["test", "trường hợp"]
+score: { min: 85 }

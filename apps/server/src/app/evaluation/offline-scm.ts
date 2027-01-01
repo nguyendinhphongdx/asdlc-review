@@ -50,7 +50,7 @@ export function createOfflineScm() {
         platform: PLATFORM, projectPath, projectId: projectPath, projectWebUrl: webUrl, defaultBranch: src.targetBranch, cloneUrl: src.cloneUrl,
         iid: IID, title: c.mr.title, description: c.mr.description, webUrl: `${webUrl}/-/merge_requests/${IID}`, sourceBranch: c.mr.sourceBranch, targetBranch: src.targetBranch,
         authorUsername: "dev", authorName: "Dev", state: "opened", draft: false, createdAt: OPENED_AT, mergedAt: null, closedAt: null,
-        headSha: src.headSha, baseSha: src.baseSha, startSha: src.baseSha, headRef: src.headRef, commits: 1,
+        headSha: src.headSha, baseSha: src.baseSha, startSha: src.baseSha, headRef: src.headRef, commits: 1, pipeline: "passed", fromFork: false,
       });
       return { platform: PLATFORM, projectPath, iid: IID } as const;
     },

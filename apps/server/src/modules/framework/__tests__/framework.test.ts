@@ -102,6 +102,18 @@ describe("framework: .asdlc.yml (D3)", () => {
   });
 });
 
+describe("framework: luật phân luồng", () => {
+  it("code nhỏ tắt mặc định ở mọi framework dựng sẵn", async () => {
+    for (const id of ["asdlc", "web", "backend", "mobile"]) assert.deepEqual(buildRubric(await src.load(id), null).routing.routine, { docs: true, tests: true, smallCode: false }, id);
+  });
+  it(".asdlc.yml thêm được vùng nhạy cảm nhưng không nới được luật", async () => {
+    const base = await src.load("asdlc");
+    const add = parseRepoConfig("routing:\n  sensitive:\n    - { label: Lõi, paths: ['src/core/**'] }\n");
+    assert.deepEqual(buildRubric(base, add.config).routing.sensitive, [{ label: "Lõi", paths: ["src/core/**"] }]);
+    assert.ok(parseRepoConfig("routing:\n  routine: { smallCode: true }\n  sensitive: []\n").error);
+  });
+});
+
 describe("framework: chính sách đăng comment", () => {
   it("mọi framework dựng sẵn mặc định KHÔNG tự đăng comment", async () => {
     for (const id of ["asdlc", "web", "backend", "mobile"]) assert.equal(buildRubric(await src.load(id), null).publish.comments, false, id);

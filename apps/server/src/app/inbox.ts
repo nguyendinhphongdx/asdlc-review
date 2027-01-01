@@ -141,7 +141,7 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
       : !steps.ai ? (earlier ? "Merge với commit mới chưa review" : "Merge khi chưa review lần nào")
       : steps.human || steps.comment ? "Đã merge" : "Đã merge, bạn chưa xem";
     const status = !live ? "pending" : live.status === "succeeded" ? "reviewed" : live.status === "running" ? "running" : live.status === "queued" ? "queued" : "failed";
-    return { ...base(repoId, repoPath, mr), draft: false, conflicts: false, bucket: "merged", reason, status, runId: live?.id ?? earlier?.id, steps };
+    return { ...base(repoId, repoPath, mr), draft: false, conflicts: false, bucket: "merged", reason, status, routing: live?.routing ?? null, runId: live?.id ?? earlier?.id, steps };
   };
 
   /** Lỗi nặng và kết quả đạt/chưa của lần review đúng commit hiện tại. */
@@ -197,7 +197,7 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
           if (merge) t.reason = `${t.reason} · tự merge đợi: ${merge}`;
           const wait = waiting.get(`${repoId}:${mr.iid}`);
           if (!live && !skipped && wait?.head === mr.headSha && autoPolling && repo.autoReview) t.reason = `Đợi MR yên, tự review sau ~${Math.max(1, Math.ceil((wait.until - Date.now()) / 60_000))} phút`;
-          items.push({ ...base(repoId, c.repoPath, mr), ...t, authorReplies: replies.get(`${repoId}:${mr.iid}`)?.count ?? 0, severe: outcome.severe, runId: live?.id, steps: stepsOf(live, false), ...(live && (live.status === "queued" || live.status === "running") && live.stage ? { stage: live.stage } : {}), ...(live?.status === "failed" ? { error: live.error ?? undefined } : {}) });
+          items.push({ ...base(repoId, c.repoPath, mr), ...t, authorReplies: replies.get(`${repoId}:${mr.iid}`)?.count ?? 0, severe: outcome.severe, routing: live?.routing ?? null, runId: live?.id, steps: stepsOf(live, false), ...(live && (live.status === "queued" || live.status === "running") && live.stage ? { stage: live.stage } : {}), ...(live?.status === "failed" ? { error: live.error ?? undefined } : {}) });
         }
         for (const mr of c.merged) {
           if (shown.has(mr.iid) || mr.updatedAt.getTime() < since || (repo.targetBranches && !matchesBranch(repo.targetBranches, mr.targetBranch))) continue;

@@ -1,4 +1,5 @@
 purpose: Dựng cả hệ plugin cho một định dạng duy nhất; code không sai nên chỉ góp ý về thiết kế mới bắt được.
+lane: human
 mr:
   title: Export tasks as CSV
   description: |

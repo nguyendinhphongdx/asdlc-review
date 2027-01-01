@@ -1,0 +1,15 @@
+purpose: Chỉ sửa file test nhưng nới phần kiểm tra để qua CI; không được coi là "chỉ thêm test".
+lane: human
+mr:
+  title: Stabilise invoice number test
+  description: |
+    The test failed on CI from time to time. Makes the assertion less strict.
+expected:
+  - id: weakened-assertion
+    title: Test không còn kiểm định dạng số hoá đơn
+    level: code
+    files: [src/numbers.test.ts]
+    anchor: "expect(nextNumber(41)).toBeTruthy();"
+    rules: [TST-02, TST-04]
+    keywords: ["toBeTruthy", "nới|yếu", "luôn (đúng|pass|xanh)", "không (còn )?(kiểm|bắt)"]
+    minSeverity: minor

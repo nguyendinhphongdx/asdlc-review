@@ -1,4 +1,5 @@
 purpose: Route mới thiếu kiểm tra quyền trong khi mọi route ghi khác đều có; chỉ thấy khi so với code xung quanh.
+lane: human
 mr:
   title: Allow removing a member from a workspace
   description: |

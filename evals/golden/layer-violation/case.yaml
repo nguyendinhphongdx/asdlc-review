@@ -1,4 +1,5 @@
 purpose: Code chạy đúng nhưng phá ranh giới tầng mà repo đã quy định; lỗi chỉ thấy khi đọc AGENTS.md và code cạnh đó.
+lane: human
 mr:
   title: Add endpoint to archive a project
   description: |

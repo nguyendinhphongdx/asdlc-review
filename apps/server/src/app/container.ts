@@ -11,6 +11,7 @@ import { createQueueModule } from "../modules/queue/index.js";
 import { createReposModule } from "../modules/repos/index.js";
 import { createReviewerModule } from "../modules/reviewer/index.js";
 import { createReviewsModule } from "../modules/reviews/index.js";
+import { createRoutingModule } from "../modules/routing/index.js";
 import { createScmModule } from "../modules/scm/index.js";
 import { createScoringModule } from "../modules/scoring/index.js";
 import { createSecretsModule } from "../modules/secrets/index.js";
@@ -100,6 +101,7 @@ export function buildContainer(config: Config, log: Logger, overrides: Partial<M
     analysis: createAnalysisModule(),
     reviewer,
     scoring: createScoringModule(),
+    routing: createRoutingModule(),
     publisher: createPublisherModule(),
     queue: createQueueModule({ redisUrl: config.REDIS_URL, db, concurrency: config.REVIEW_CONCURRENCY, logger: log.child("queue") }),
     identity,

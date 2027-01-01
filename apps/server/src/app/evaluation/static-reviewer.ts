@@ -11,7 +11,7 @@ export function createStaticReviewer(): ReviewerApi {
   return {
     ...real,
     openShared: async () => null,
-    review: async () => ({ blocks: [], review: { summary: "", intent: "", findings: [], strengths: [], harnessUsed: [], checks: [], overview: [], blocks: [] }, usage: USAGE }),
+    review: async () => ({ blocks: [], review: { summary: "", intent: "", findings: [], strengths: [], harnessUsed: [], checks: [], overview: [], blocks: [], behavior: null }, usage: USAGE }),
     extractRules: async () => ({ rules: [], usage: USAGE }),
     answerThreads: async () => ({ replies: [], usage: USAGE }),
     understand: async () => ({ text: "", usage: USAGE }),

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type CSSProperties } from "react";
 import { Bot, Check, Copy, GitMerge, ChevronDown, CircleAlert, ExternalLink, MoreHorizontal, RotateCw, ThumbsDown, ThumbsUp, TriangleAlert, XCircle } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { RoutingCard } from "./routing";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge, GradeBadge, SeverityBadge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -215,6 +216,7 @@ function OverviewTab({ r, frameworkName, askResult, onAsk, onOpenFile, onSelectN
       )}
       <MrDescription d={r.mrDescription} />
       <OverviewCard settled={askResult} runId={r.id} sections={r.overview ?? []} blocks={r.blocks ?? []} onAsk={onAsk} onOpenFile={onOpenFile} onSelectNode={onSelectNode} />
+      <RoutingCard routing={r.routing} />
       <AreaReport report={r.areaReport} onOpenFile={onOpenFile} />
       {r.omittedFiles.length > 0 && (
         <section role="status" className="flex gap-3 rounded-xl border border-warning bg-warning-bg px-5 py-4 text-warning-fg">

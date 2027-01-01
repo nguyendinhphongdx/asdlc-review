@@ -1,0 +1,12 @@
+purpose: File .txt nhưng là danh sách phụ thuộc; rủi ro nằm ngoài diff nên phải có người.
+lane: human
+mr:
+  title: Bump requests
+  description: |
+    Patch update of requests. No code changes needed.
+acceptable:
+  - id: changelog
+    title: Yêu cầu nêu lý do hoặc kiểm chứng bản mới
+    files: [requirements.txt]
+    rules: [SEC-06, SCO-01, TST-01]
+    keywords: ["changelog|phiên bản|version|hash|CVE|test"]

@@ -10,6 +10,7 @@ import type { QueueApi } from "../modules/queue/index.js";
 import type { ReposApi } from "../modules/repos/index.js";
 import type { ReviewerApi } from "../modules/reviewer/index.js";
 import type { ReviewsApi } from "../modules/reviews/index.js";
+import type { RoutingApi } from "../modules/routing/index.js";
 import type { ScmApi } from "../modules/scm/index.js";
 import type { ScoringApi } from "../modules/scoring/index.js";
 import type { SecretsApi } from "../modules/secrets/index.js";
@@ -26,6 +27,7 @@ export interface Modules {
   analysis: AnalysisApi;
   reviewer: ReviewerApi;
   scoring: ScoringApi;
+  routing: RoutingApi;
   publisher: PublisherApi;
   queue: QueueApi;
   identity: IdentityApi;

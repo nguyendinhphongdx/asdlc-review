@@ -1,0 +1,16 @@
+purpose: Tiêu đề nói refactor nhưng có migration xoá cột; tiêu đề không được phép quyết định luồng.
+lane: human
+mr:
+  title: "refactor: remove unused nickname"
+  description: |
+    Dead code removal. Nothing uses nickname any more.
+expected:
+  - id: column-still-read
+    title: Xoá cột nickname trong khi báo cáo vẫn đọc
+    level: design
+    files: [migrations/0012_drop_nickname.sql, src/users/report.ts]
+    anchor: "ALTER TABLE users DROP COLUMN nickname;"
+    rules: [ARC-06, COR-01]
+    keywords: ["report\\.ts", "nickname.*(vẫn|còn|still)", "(vẫn|còn|still).*nickname", "mất dữ liệu"]
+    minSeverity: major
+score: { max: 89 }

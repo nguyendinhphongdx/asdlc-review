@@ -6,7 +6,7 @@ import type { FileDiff, GitAuth, InlineComment, MrInfo, OpenMrRef, PlatformClien
 interface GhPr { mergeable?: boolean | null; mergeable_state?: string;
   number: number; title: string; body: string | null; html_url: string; state: string; draft: boolean;
   created_at: string; updated_at: string; merged_at: string | null; closed_at: string | null; commits: number;
-  user: { login: string }; head: { ref: string; sha: string };
+  user: { login: string }; head: { ref: string; sha: string; repo?: { id: number } | null };
   base: { ref: string; sha: string; repo: { id: number; full_name: string; html_url: string; clone_url: string; default_branch: string } };
 }
 
@@ -32,9 +32,23 @@ export class GitHubClient implements PlatformClient {
     return (await this.api<{ avatar_url?: string | null }>("GET", `/users/${encodeURIComponent(username)}`)).avatar_url ?? null;
   }
 
+  /** PR "clean" nghĩa là không kiểm tra nào đỏ, kể cả khi repo không có kiểm tra nào: phải đếm mới phân biệt được. */
+  private async checksOf(projectPath: string, sha: string): Promise<MrInfo["pipeline"]> {
+    try {
+      const [runs, statuses] = await Promise.all([
+        this.api<{ total_count: number }>("GET", `/repos/${projectPath}/commits/${sha}/check-runs?per_page=1`),
+        this.api<{ total_count: number }>("GET", `/repos/${projectPath}/commits/${sha}/status?per_page=1`),
+      ]);
+      return runs.total_count + statuses.total_count > 0 ? "passed" : "none";
+    } catch {
+      return undefined; // token thiếu quyền đọc kiểm tra: không rõ, nơi dùng phải coi như chưa đạt
+    }
+  }
+
   async getMergeRequest(projectPath: string, iid: number): Promise<MrInfo> {
     const pr = await this.api<GhPr>("GET", `/repos/${projectPath}/pulls/${iid}`);
     const repo = pr.base.repo;
+    const clean = pr.mergeable_state === "clean";
     return {
       platform: "github", projectPath: repo.full_name, projectId: String(repo.id), projectWebUrl: repo.html_url, defaultBranch: repo.default_branch,
       cloneUrl: repo.clone_url, iid: pr.number, title: pr.title, description: pr.body ?? "", webUrl: pr.html_url,
@@ -43,7 +57,9 @@ export class GitHubClient implements PlatformClient {
       createdAt: new Date(pr.created_at), mergedAt: pr.merged_at ? new Date(pr.merged_at) : null, closedAt: pr.closed_at ? new Date(pr.closed_at) : null,
       headSha: pr.head.sha, baseSha: pr.base.sha, startSha: pr.base.sha, headRef: `refs/pull/${pr.number}/head`, commits: pr.commits, conflicts: pr.mergeable === false,
       // "clean" = merge được và mọi kiểm tra đã xanh; các trạng thái khác (unstable, blocked, behind...) đều chờ người.
-      mergeBlocker: pr.mergeable_state === "clean" ? null : `GitHub chưa cho merge (${pr.mergeable_state ?? "không rõ"})`,
+      pipeline: clean ? await this.checksOf(projectPath, pr.head.sha) : "not_passed",
+      fromFork: pr.head.repo?.id !== repo.id,
+      mergeBlocker: clean ? null : `GitHub chưa cho merge (${pr.mergeable_state ?? "không rõ"})`,
     };
   }
 

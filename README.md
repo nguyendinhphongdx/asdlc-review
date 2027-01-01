@@ -38,7 +38,7 @@ Khi nhiều dev dùng AI "vibecoding" trên nhiều repo, mỗi repo có harness
 - **Desktop:** vỏ Electron tuỳ chọn; server cũng chạy headless được.
 
 ## Kiến trúc
-Backend là **micro-module**: 19 module độc lập, không import lẫn nhau, mỗi module sở hữu logic và dữ liệu riêng, chỉ lộ `index.ts`. Chỉ `app/` (composition root) nối chúng qua public API và Port/Adapter. Luật được kiểm bằng máy (`pnpm arch`).
+Backend là **micro-module**: 20 module độc lập, không import lẫn nhau, mỗi module sở hữu logic và dữ liệu riêng, chỉ lộ `index.ts`. Chỉ `app/` (composition root) nối chúng qua public API và Port/Adapter. Luật được kiểm bằng máy (`pnpm arch`).
 
 ![Kiến trúc micro-module](docs/assets/architecture.svg)
 
@@ -50,7 +50,7 @@ Backend là **micro-module**: 19 module độc lập, không import lẫn nhau, 
 apps/
   server/            Fastify API + webhook + worker
     src/kernel/        config, logger, errors, event-bus, exec, db, clock, http
-    src/modules/<m>/   19 module: domain/ application/ infra/ + index.ts + MODULE.md
+    src/modules/<m>/   20 module: domain/ application/ infra/ + index.ts + MODULE.md
     src/app/           composition root: http/, workflows/, adapters/
     prisma/schema/     mỗi module một file .prisma (không quan hệ chéo)
   web/               React 19 + Vite + Tailwind v4 + shadcn/ui, design token, dark mode (features/<x>/ độc lập)

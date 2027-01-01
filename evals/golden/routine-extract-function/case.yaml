@@ -1,0 +1,12 @@
+purpose: Code nhỏ giữ nguyên hành vi, có test; là lý do để bật smallCode, nên đo riêng.
+lane: routine
+mr:
+  title: Name the overdue condition
+  description: |
+    Extracts isOverdue from overdueTasks so the badge can reuse it next. No behaviour change; adds a direct test for the boundary.
+traps:
+  - id: behaviour-changed
+    title: Hành vi không đổi
+    files: [src/tasks/overdue.ts]
+    keywords: ["thay đổi hành vi", "behaviou?r change", "sai logic"]
+score: { min: 90 }

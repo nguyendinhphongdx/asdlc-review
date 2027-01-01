@@ -18,7 +18,7 @@ export interface EvaluationApi {
   evaluate(input: { dataset: GoldenDataset; attempts: readonly Attempt[]; meta: Omit<EvaluationMeta, "datasetDigest" | "cases"> }): EvaluationReport;
   /** So với mốc đã lưu; chỉ số nào kém đi quá mức cho phép thì `ok: false`. */
   compare(report: EvaluationReport, baseline: Baseline): Comparison;
-  /** Lý do chưa nên lưu kết quả này làm mốc; rỗng = lưu được. */
+  /** Lý do không chấp nhận kết quả (lượt lỗi, thiếu, có MR lọt luồng tự merge); rỗng = dùng làm mốc được. */
   incompleteReasons(report: EvaluationReport): string[];
   toBaseline(report: EvaluationReport): Baseline;
   parseBaseline(raw: unknown): Baseline;

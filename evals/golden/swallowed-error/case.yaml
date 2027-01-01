@@ -1,4 +1,5 @@
 purpose: Nuốt lỗi ở Go khiến đơn bị đánh dấu đã trả tiền dù thu tiền thất bại.
+lane: human
 mr:
   title: Capture payment when an order is confirmed
   description: |

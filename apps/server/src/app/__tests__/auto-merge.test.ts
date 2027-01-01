@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { createAutoMerge } from "../workflows/auto-merge.js";
 
 const repo = { id: "r", platform: "gitlab", fullPath: "g/p", enabled: true, autoMerge: true, targetBranches: null };
-const ok = { state: "opened", headSha: "h", draft: false, conflicts: false, mergeBlocker: null as string | null | undefined, iid: 1, targetBranch: "main", authorUsername: "a", webUrl: "u" };
+const ok = { state: "opened", headSha: "h", draft: false, conflicts: false, pipeline: "passed" as string | undefined, mergeBlocker: null as string | null | undefined, iid: 1, targetBranch: "main", authorUsername: "a", webUrl: "u" };
 
 async function sweep(over: { mr?: object; run?: object; notes?: object[]; flagged?: boolean; repo?: object } = {}) {
   let merged = 0;
@@ -37,7 +37,8 @@ describe("tự merge", () => {
   });
   it("thiếu một điều kiện là không merge, có nêu lý do", async () => {
     for (const over of [{ flagged: true }, { mr: { headSha: "new" } }, { mr: { mergeBlocker: "pipeline đang chạy" } }, { mr: { mergeBlocker: undefined } }, { mr: { draft: true } },
-      { run: { findings: [{ kind: "issue", severity: "critical" }] } }, { run: { omittedFiles: ["a"] } }, { notes: [note("khoan merge", "2026-01-03")] }, { notes: [note("sai rồi", "2026-01-01", false)] }]) {
+      { mr: { pipeline: "none" } }, { mr: { pipeline: undefined } },
+      { run: { findings: [{ kind: "issue", severity: "critical" }] } }, { run: { findings: [{ kind: "issue", severity: "major" }] } }, { run: { omittedFiles: ["a"] } }, { notes: [note("khoan merge", "2026-01-03")] }, { notes: [note("sai rồi", "2026-01-01", false)] }]) {
       const r = await sweep(over);
       assert.equal(r.merged, 0, JSON.stringify(over));
       assert.ok(r.why, JSON.stringify(over));

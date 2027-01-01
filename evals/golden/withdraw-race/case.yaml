@@ -1,4 +1,5 @@
 purpose: Kiểm tra rồi mới ghi, không khoá; test vẫn xanh nên phải suy luận về chạy đồng thời.
+lane: human
 mr:
   title: Add wallet withdrawal
   description: |

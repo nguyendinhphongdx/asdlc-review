@@ -44,6 +44,7 @@ export function checkRepoConfig(base: FrameworkFile, cfg: RepoConfig | null): { 
     else changes.push(`Thêm rule ${r.id} (${r.defaultSeverity}) — ${r.title}`);
     seen.add(r.id);
   }
+  for (const s of cfg.routing?.sensitive ?? []) changes.push(`Thêm vùng nhạy cảm "${s.label}": ${s.paths.join(", ")}`);
   return { errors, changes };
 }
 
@@ -75,6 +76,7 @@ export function buildRubric(base: FrameworkFile, repo: RepoConfig | null, versio
     repoNotes: repo?.notes,
     overview: fw.overview ?? DEFAULT_OVERVIEW,
     mrDescription: fw.mrDescription ?? DEFAULT_MR_DESCRIPTION,
+    routing: { ...fw.routing, sensitive: [...fw.routing.sensitive, ...(repo?.routing?.sensitive ?? [])] },
     publish: fw.publish, // chỉ framework quyết định; .asdlc.yml của repo không đổi được
   };
 }

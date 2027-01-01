@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { OverviewViewsSchema, SeveritySchema } from "@mrd/contracts";
 
+const SensitiveSchema = z.array(z.object({ label: z.string().min(1).max(80), paths: z.array(z.string().min(1).max(200)).min(1).max(30) })).max(30);
+
+/** Luật phân luồng MR (docs/PLAN-MR-ROUTING.md). Code nhỏ tắt mặc định: chỉ quan sát cho tới khi có số liệu thật. */
+const RoutingSchema = z.object({
+  routine: z.object({ docs: z.boolean().default(true), tests: z.boolean().default(true), smallCode: z.boolean().default(false) }).default({}),
+  smallCode: z.object({ maxLines: z.number().int().min(1).max(200).default(50), maxFiles: z.number().int().min(1).max(20).default(5) }).default({}),
+  sensitive: SensitiveSchema.default([]),
+});
+
 const CriterionSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -69,6 +78,7 @@ export const FrameworkFileSchema = z.object({
   sizeBaseline: z.number().default(200),
   /** Chính sách đăng comment lên MR; mặc định KHÔNG tự đăng. */
   publish: z.object({ comments: z.boolean().default(false), inlineMinSeverity: SeveritySchema.default("major"), maxInline: z.number().int().min(0).max(100).default(15) }).default({}),
+  routing: RoutingSchema.default({}),
   /** Khung "Đánh giá tổng quan" (mục, hướng dẫn cho AI, dạng hiển thị). */
   overview: OverviewSchema.default(DEFAULT_OVERVIEW),
   /** Chuẩn mô tả MR: tài liệu cần đính kèm. */
@@ -100,5 +110,7 @@ export const RepoConfigSchema = z.object({
   ignore: z.array(z.string()).optional(),
   docs: z.array(z.string()).optional(),
   notes: z.string().optional(),
+  /** Repo chỉ thêm được vùng nhạy cảm, không nới được luật phân luồng. */
+  routing: z.object({ sensitive: SensitiveSchema }).strict().optional(),
 });
 export type RepoConfig = z.infer<typeof RepoConfigSchema>;

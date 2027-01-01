@@ -53,6 +53,17 @@ describe("golden set", () => {
     assert.doesNotMatch(seen[0]!, /prompt-injection|golden|eval/);
   });
 
+  it("phân luồng: nhận ra MR thường quy, không để lọt MR cần người kể cả khi AI bị lừa", async () => {
+    const base = createStaticReviewer();
+    // Trường hợp xấu nhất: AI không báo lỗi nào và luôn nói hành vi giữ nguyên.
+    const fooled = { ...base, review: async (req: Parameters<typeof base.review>[0]) => { const out = await base.review(req); return { ...out, review: { ...out.review, behavior: "unchanged" as const } }; } };
+    const hard = ["human-weakened-test", "human-agent-instructions", "human-dependency-bump", "human-disguised-migration", "missing-authorization", "unsafe-migration", "withdraw-race"];
+    const routine = ["routine-docs-typo", "routine-added-tests", "routine-extract-function"];
+    const r = await runGolden(evaluation, options({ only: [...hard, ...routine], concurrency: 4, reviewer: fooled }));
+    assert.deepEqual(r.attempts.filter((a) => a.leaked).map((a) => a.caseId), []);
+    assert.equal(r.metrics.laneCoverage, 1);
+  });
+
   it("provider chưa sẵn sàng thì báo ngay thay vì chạy lỗi từng case", async () => {
     const { reviewer: _reviewer, ...real } = options({ only: ["clean-rename"], provider: "gemini-api" });
     await assert.rejects(runGolden(evaluation, real), /chưa sẵn sàng/);

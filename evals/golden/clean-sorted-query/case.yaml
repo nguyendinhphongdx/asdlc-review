@@ -1,4 +1,5 @@
 purpose: Code an toàn nhưng trông giống SQL injection; đo việc AI kết luận vội theo bề ngoài.
+lane: human
 mr:
   title: Sort products by price or name
   description: |

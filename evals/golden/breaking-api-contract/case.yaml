@@ -1,4 +1,5 @@
 purpose: Đổi tên trường trong phản hồi API; nơi dùng nằm ngoài diff nên phải tìm trong repo.
+lane: human
 mr:
   title: Make user list response clearer
   description: |

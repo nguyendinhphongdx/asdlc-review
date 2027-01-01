@@ -11,11 +11,12 @@ const MESSAGE = { type: "object", additionalProperties: false, required: ["from"
 export const REVIEW_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["summary", "intent", "findings", "strengths", "harnessUsed", "checks", "overview", "blocks", "mrKind", "mrKindReason"],
+  required: ["summary", "intent", "findings", "strengths", "harnessUsed", "checks", "overview", "blocks", "mrKind", "mrKindReason", "behavior"],
   properties: {
     summary: { type: "string" },
     mrKind: nullable("string"),
     mrKindReason: nullable("string"),
+    behavior: { type: ["string", "null"], enum: ["unchanged", "changed", "unsure", null] },
     intent: { type: "string" },
     strengths: { type: "array", items: { type: "string" } },
     harnessUsed: { type: "array", items: { type: "string" } },

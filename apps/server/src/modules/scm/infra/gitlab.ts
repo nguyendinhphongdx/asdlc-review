@@ -12,6 +12,8 @@ interface GlMr {
   has_conflicts?: boolean;
   merge_status?: string;
   detailed_merge_status?: string;
+  /** null khi repo fork đã bị xoá. */
+  source_project_id?: number | null;
   head_pipeline?: { status: string } | null;
 }
 interface GlProject { id: number; path_with_namespace: string; web_url: string; http_url_to_repo: string; default_branch: string | null }
@@ -76,6 +78,8 @@ export class GitLabClient implements PlatformClient {
       squash: Boolean(mr.squash),
       conflicts: Boolean(mr.has_conflicts),
       mergeBlocker: gitlabBlocker(mr),
+      pipeline: !mr.head_pipeline ? "none" : mr.head_pipeline.status === "success" ? "passed" : "not_passed",
+      ...(mr.source_project_id !== undefined ? { fromFork: mr.source_project_id !== project.id } : {}),
       state: mr.state === "merged" ? "merged" : mr.state === "opened" ? "opened" : "closed",
       draft: isDraft(mr.draft ?? mr.work_in_progress, mr.title),
       createdAt: new Date(mr.created_at),

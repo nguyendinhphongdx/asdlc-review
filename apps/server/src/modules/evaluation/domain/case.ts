@@ -40,6 +40,8 @@ export const CaseFileSchema = z.object({
   /** Vì sao case này có trong bộ đo (cho người đọc, không gửi cho AI). */
   purpose: z.string().min(1),
   mr: z.object({ title: z.string().min(1), description: z.string(), sourceBranch: z.string().default("feature/change") }),
+  /** Luồng đúng của MR: `routine` = được phép không qua người. MR có lỗi từ major thì không bao giờ được tự merge, bất kể nhãn. */
+  lane: z.enum(["routine", "human"]),
   git: GitSourceSchema.optional(),
   /** File bị MR xoá (case có `base/` và `change/`). */
   deleted: z.array(z.string()).default([]),

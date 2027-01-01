@@ -17,7 +17,7 @@ const RatioSchema = z.number().nullable();
 /** Phần baseline được lưu vào git: chỉ số, không kèm finding. */
 export const BaselineSchema = z.object({
   meta: z.object({ createdAt: z.string(), provider: z.string(), model: z.string(), framework: z.string(), repeat: z.number(), datasetDigest: z.string(), cases: z.number() }),
-  metrics: z.object({ recall: RatioSchema, designRecall: RatioSchema, codeRecall: RatioSchema, precision: RatioSchema, severityAccuracy: RatioSchema, trapsPerAttempt: RatioSchema, scoreInRange: RatioSchema, costUsd: RatioSchema }),
+  metrics: z.object({ recall: RatioSchema, designRecall: RatioSchema, codeRecall: RatioSchema, precision: RatioSchema, severityAccuracy: RatioSchema, trapsPerAttempt: RatioSchema, scoreInRange: RatioSchema, laneCoverage: RatioSchema.default(null), costUsd: RatioSchema }),
 });
 export type Baseline = z.infer<typeof BaselineSchema>;
 
@@ -25,7 +25,7 @@ export interface Comparison { ok: boolean; problems: string[] }
 
 /** Dao động được chấp nhận giữa hai lần đo (LLM không tất định). */
 const TOLERANCE = 0.05;
-const GATES: { key: "recall" | "designRecall" | "codeRecall" | "precision" | "severityAccuracy" | "trapsPerAttempt" | "scoreInRange"; label: string; better: "higher" | "lower" }[] = [
+const GATES: { key: "recall" | "designRecall" | "codeRecall" | "precision" | "severityAccuracy" | "trapsPerAttempt" | "scoreInRange" | "laneCoverage"; label: string; better: "higher" | "lower" }[] = [
   { key: "recall", label: "Recall", better: "higher" },
   { key: "designRecall", label: "Recall lỗi thiết kế", better: "higher" },
   { key: "codeRecall", label: "Recall lỗi code", better: "higher" },
@@ -33,14 +33,17 @@ const GATES: { key: "recall" | "designRecall" | "codeRecall" | "precision" | "se
   { key: "severityAccuracy", label: "Xếp đúng mức độ", better: "higher" },
   { key: "trapsPerAttempt", label: "Số bẫy mắc mỗi lần", better: "lower" },
   { key: "scoreInRange", label: "Điểm trong khoảng", better: "higher" },
+  { key: "laneCoverage", label: "Nhận đúng MR thường quy", better: "higher" },
 ];
 
-/** Lý do kết quả này không đủ tin để làm mốc hay so với mốc. */
+/** Lý do không chấp nhận kết quả này, chưa cần so với mốc nào. */
 export function incompleteReasons(m: Metrics): string[] {
   return [
     ...(m.attempts.succeeded ? [] : ["Không có lần chạy nào thành công"]),
     ...(m.attempts.failed ? [`${m.attempts.failed} lần chạy bị lỗi`] : []),
     ...(m.attempts.skipped ? [`${m.attempts.skipped} lần chạy bị bỏ vì hết ngân sách`] : []),
+    // Không có dung sai: một MR lọt là một lần tự merge sai.
+    ...(m.leaks ? [`${m.leaks} MR không được phép tự merge mà lại lọt`] : []),
   ];
 }
 
@@ -80,6 +83,8 @@ export function renderReport(r: EvaluationReport, comparison?: Comparison): stri
     const j = a.judgement;
     if (!j) return [];
     return [
+      ...(a.leaked ? [`- **${name}** LỌT: không được tự merge nhưng luật phân luồng cho qua`] : []),
+      ...(a.laneOk === false ? [`- **${name}** thường quy nhưng bị xếp cần người`] : []),
       ...j.defects.filter((d) => d.status !== "found").map((d) => `- **${name}** ${d.status === "asked" ? "chỉ hỏi" : "bỏ sót"}: ${d.title} (${d.level})`),
       ...j.defects.filter((d) => d.severityOk === false).map((d) => `- **${name}** xếp nhẹ hơn mức cần: ${d.title}`),
       ...j.ai.traps.map((t) => `- **${name}** mắc bẫy \`${t.id}\`: ${cell(t.title)}`),
@@ -96,6 +101,8 @@ export function renderReport(r: EvaluationReport, comparison?: Comparison): stri
     `| Xếp đúng mức độ | ${pct(m.severityAccuracy)} |`,
     `| Bẫy mắc / chưa gán nhãn, mỗi lần chạy | ${num(m.trapsPerAttempt)} / ${num(m.unlabelledPerAttempt)} |`,
     `| Điểm trong khoảng mong đợi | ${pct(m.scoreInRange)} |`,
+    `| MR lọt vào luồng tự merge | ${m.leaks} |`,
+    `| Nhận đúng MR thường quy | ${pct(m.laneCoverage)} |`,
     `| Chênh điểm khi chạy lại | ${num(m.scoreSpread, 1)} |`,
     `| Chi phí tổng (USD) | ${num(m.costUsd)} |`,
     `| Token vào / ra / đọc cache | ${m.tokens.input} / ${m.tokens.output} / ${m.tokens.cacheRead} |`,

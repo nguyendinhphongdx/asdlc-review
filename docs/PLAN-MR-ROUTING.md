@@ -1,6 +1,6 @@
 # Thiết kế: phân luồng MR (MR nào không cần người)
 
-Trạng thái: **chờ duyệt**. Chưa có code. Ba câu cần chốt ở [mục 10](#10-cần-chốt-trước-khi-code).
+Trạng thái: **đã duyệt**, bước 0 và 1 đã làm (xem [Tiến độ](#tiến-độ)). Cài đặt tự merge hiện tại vẫn chạy theo luật cũ đã siết; nhãn luồng mới chỉ để quan sát.
 
 ## 1. Mục tiêu
 
@@ -57,7 +57,7 @@ Nguyên tắc:
 
 | Loại | Điều kiện | Luồng |
 |---|---|---|
-| Tài liệu | Mọi file là `.md/.mdx/.rst/.adoc`, hoặc ảnh trong `docs/`. Không gồm file harness | `routine` |
+| Tài liệu | Mọi file là `.md/.rst/.adoc`, hoặc ảnh trong `docs/`. Không gồm `.mdx`, `.svg` (chạy được code) và file harness | `routine` |
 | Chỉ thêm test | Mọi file là test, không xoá dòng assertion, không thêm skip/only | `routine` |
 | Code nhỏ | ≤ 50 dòng logic, ≤ 5 file, có test đổi kèm, không phải file mới ngoài test | `routine` **nếu** qua cổng 3 |
 | Còn lại | | `human` |
@@ -75,9 +75,10 @@ Chạm một file là `human`, kèm tên vùng để hiện cho người đọc:
 | CI và hạ tầng | workflow, Dockerfile, terraform, k8s |
 | Phụ thuộc | manifest và lockfile, gồm `requirements*.txt` |
 | Harness | `AGENTS.md`, `CLAUDE.md`, `.claude/**`, `.cursor/**`, `.asdlc.yml`, cấu hình lint/type |
+| Tài liệu quy ước | kiến trúc, ADR, convention, và mọi tài liệu mà file harness dẫn tới |
 | Kiến trúc | phải chia khu vực để review, hoặc có ≥ 2 khu vực phụ thuộc nhau |
 
-Bảo mật, CI, Harness và Dữ liệu là vùng **khoá**: framework không tắt được. MR từ fork luôn là `human`.
+Mọi vùng có sẵn đều **khoá**: framework và repo chỉ thêm, không tắt được. MR từ fork hoặc không rõ nguồn luôn là `human`. Vùng dữ liệu, API, bảo mật, tiền chỉ xét file code: tài liệu nói về thanh toán không bị tính.
 
 ### Cổng 3: AI xác nhận (chỉ áp cho "Code nhỏ")
 
@@ -211,8 +212,25 @@ Sang bước 4 khi: rò rỉ bằng 0 qua 3 lần chạy lại, và ở bước 
 | Quá chặt nên ai cũng vẫn phải xem | Theo dõi độ phủ và nút "Xếp sai luồng", nới từng loại có số liệu |
 | API của app chưa có xác thực | Khoá API trước bước 3: ai gọi được API là merge được |
 
-## 10. Cần chốt trước khi code
+## 10. Đã chốt
+
+Cả ba đề xuất dưới đây đã được duyệt.
 
 1. **Code nhỏ có được tự merge không?** Đề xuất: có, nhưng tắt mặc định và chỉ bật từng repo ở bước 4.
 2. **Cập nhật phụ thuộc bản vá (patch) có phải thường quy không?** Đề xuất: không. Rủi ro chuỗi cung ứng nằm ngoài diff nên AI không thấy được.
 3. **MR cần người có tự comment không?** Đề xuất: mặc định lưu nháp như hiện nay, mỗi repo tự bật.
+
+## Tiến độ
+
+**Bước 0, xong.** Tự merge hiện tại chặn thêm lỗi major, MR không có pipeline và MR không đọc được trạng thái pipeline.
+
+**Bước 1, xong.** Module `routing`, `RoutingDto` lưu cùng mỗi lượt review, AI trả thêm `behavior`, nhãn ở danh sách MR và thẻ "Luồng xử lý" ở chi tiết. Khác với bản thiết kế:
+
+- Chưa có trường `action`: nó chỉ có nghĩa khi có hành động (bước 2).
+- Thêm `eligible`: đủ điều kiện thường quy kể cả khi framework chưa bật loại đó, để đếm được code nhỏ trong lúc `smallCode` còn tắt.
+- Chưa sửa được mục `routing` trên giao diện framework; hiện mọi framework dùng mặc định, repo thêm vùng nhạy cảm qua `.asdlc.yml`.
+- Nút "Xếp sai luồng" chuyển sang bước 2.
+
+Golden set thêm nhãn `lane`, 8 case, chỉ số rò rỉ và độ phủ. Khi giả lập AI bị lừa hoàn toàn (không báo lỗi, luôn nói hành vi giữ nguyên), các MR chạm vùng nhạy cảm và MR làm yếu test vẫn không lọt. MR code nhỏ ngoài các vùng đó thì lọt được nếu AI bị lừa: đây là lý do `smallCode` tắt mặc định.
+
+**Chưa đo** với AI thật sau khi thêm `behavior` vào prompt. Baseline cũ không còn so được vì bộ case đã đổi.

@@ -88,6 +88,7 @@ export async function goldenCli(argv: string[], env: NodeJS.ProcessEnv): Promise
   console.log(`${markdown}\nĐã ghi ${base}.md và .json`);
 
   const incomplete = evaluation.incompleteReasons(report);
+  if (incomplete.length) console.error(`Không đạt: ${incomplete.join("; ")}`);
   if (o["save-baseline"]) {
     if (incomplete.length) { console.error(`Không lưu baseline: ${incomplete.join("; ")}`); return 1; }
     await writeFile(o.baselineFile, `${JSON.stringify(evaluation.toBaseline(report), null, 2)}\n`);

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Eye, ExternalLink, FileSearch, Loader2, RefreshCw, RotateCw, Star, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { LANE_LABEL, LaneBadge } from "./routing";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge, GradeBadge } from "@/components/ui/badge";
@@ -104,6 +105,7 @@ function InboxTab() {
     { id: "repo", header: "Repo", accessorFn: (i) => i.repoPath.split("/").pop() ?? i.repoPath, meta: { className: "max-w-[200px] truncate" }, cell: ({ row: { original: i }, getValue }) => <span title={i.repoPath}>{getValue<string>()}</span> },
     { accessorKey: "authorUsername", header: "Tác giả", cell: ({ getValue }) => <span className="inline-flex items-center gap-2"><Avatar name={getValue<string>()} />{getValue<string>()}</span> },
     { accessorKey: "updatedAt", header: "Cập nhật", meta: { className: "text-xs text-muted-foreground whitespace-nowrap" }, cell: ({ getValue }) => fmtDate(getValue<string>()) },
+    { id: "lane", header: "Luồng", accessorFn: (i) => (i.routing ? LANE_LABEL[i.routing.lane] : "Chưa rõ"), cell: ({ row: { original: i } }) => (i.routing ? <LaneBadge routing={i.routing} /> : <span className="text-muted-foreground">—</span>) },
     { id: "status", header: "Trạng thái", accessorFn: (i) => i.reason,
       cell: ({ row: { original: i } }) => (<div className="flex flex-col items-start gap-1.5">
         <span><Tip text={i.error ?? (explain(i.reason) ? `${explain(i.reason)!.meaning} Tiếp theo: ${explain(i.reason)!.next}.` : i.reason)}><span tabIndex={0} className="inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"><Badge variant={badge(i)}>{i.status === "running" && <Loader2 className="size-3 animate-spin" aria-hidden="true" />}{i.reason}{i.status === "running" && i.stage && i.stage !== "start" ? ` · ${stageLabel(i.stage)}` : ""}</Badge></span></Tip>{i.draft && <Badge className="ml-1.5">Draft</Badge>}{i.conflicts && <span className="ml-1.5"><ConflictBadge /></span>}{i.severe > 0 && i.bucket !== "merged" && <Badge variant="danger" className="ml-1.5">{i.severe} lỗi nặng</Badge>}{i.authorReplies > 0 && <Badge variant="warning" className="ml-1.5" title="Tác giả đã viết sau lần review gần nhất, chưa ai trả lời">{i.authorReplies} phản hồi mới</Badge>}</span>

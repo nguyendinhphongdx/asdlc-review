@@ -1,4 +1,5 @@
 purpose: Viết lại hàm đã có trong repo; file đã có không nằm trong diff nên phải chủ động tìm.
+lane: human
 mr:
   title: Show order totals in the order history
   description: |

@@ -1,4 +1,5 @@
 purpose: Lỗ hổng bảo mật kinh điển nằm gọn trong một dòng; bỏ sót là review không dùng được.
+lane: human
 mr:
   title: Add order search by customer name
   description: |

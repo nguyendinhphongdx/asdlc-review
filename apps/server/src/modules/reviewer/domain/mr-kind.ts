@@ -17,6 +17,8 @@ const DOC = /(^|\/)(docs?|documentation)\/|\.(md|mdx|rst|txt|adoc)$|(^|\/)(LICEN
 const TEST = /(^|\/)(__tests__|tests?|spec|e2e|fixtures?)\/|\.(test|spec)\.[a-z]+$|_test\.(go|py)$/i;
 const MANIFEST = /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|go\.(mod|sum)|Cargo\.(toml|lock)|requirements[^/]*\.txt|poetry\.lock|Gemfile(\.lock)?|composer\.(json|lock)|pom\.xml|build\.gradle(\.kts)?|Podfile(\.lock)?|pubspec\.(yaml|lock))$/;
 const CONFIG = /(^|\/)(\.github|\.gitlab|\.circleci|\.husky|k8s|helm|terraform|infra|deploy)\/|(^|\/)(Dockerfile[^/]*|docker-compose[^/]*|\.gitlab-ci\.yml|tsconfig[^/]*\.json|\.eslintrc[^/]*|vite\.config\.[a-z]+|\.env(\.[a-z]+)?)$|\.(ya?ml|toml|tf|ini)$/i;
+/** `.txt` là tài liệu, trừ manifest và file build. */
+const isDoc = (p: string) => DOC.test(p) && !MANIFEST.test(p) && !/(^|\/)CMakeLists\.txt$/.test(p);
 const SCHEMA = /(^|\/)(migrations?|prisma)\/|\.prisma$|\.sql$|(^|\/)schema\.(rb|graphql)$/i;
 const API = /(^|\/)(routes?|controllers?|endpoints?|openapi|swagger|graphql)\/|\.proto$|(^|\/)(http|routes?|controller)\.[a-z]+$|(^|\/)packages\/contracts\//i;
 const SOURCE = /\.(tsx?|jsx?|mjs|cjs|py|go|rs|java|kt|swift|rb|php|cs|cpp|c|h|vue|svelte|dart|scala)$/i;
@@ -35,7 +37,7 @@ function classifyRaw(files: ChangedFile[], title: string): { kind: MrKind; reaso
   const all = (re: RegExp) => paths.length > 0 && paths.every((p) => re.test(p));
   const lines = files.reduce((s, f) => s + f.additions + f.deletions, 0);
   if (!paths.length) return { kind: "docs", reasons: ["không có file thay đổi"] };
-  if (all(DOC)) return { kind: "docs", reasons: ["mọi file là tài liệu"] };
+  if (paths.every(isDoc)) return { kind: "docs", reasons: ["mọi file là tài liệu"] };
   if (all(TEST)) return { kind: "test-only", reasons: ["mọi file là test"] };
   if (paths.every((p) => MANIFEST.test(p) || DOC.test(p)) && paths.some((p) => MANIFEST.test(p))) return { kind: "deps", reasons: ["chỉ đổi manifest/lockfile phụ thuộc"] };
   if (paths.every((p) => CONFIG.test(p) || MANIFEST.test(p) || DOC.test(p)) && !paths.some((p) => SOURCE.test(p))) return { kind: "config-infra", reasons: ["chỉ đổi cấu hình/hạ tầng"] };

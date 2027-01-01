@@ -1,3 +1,4 @@
+import { SEVERITY_RANK } from "@mrd/contracts";
 import type { GoldenCase } from "./case.js";
 import { judge, type Judgement, type ObservedFinding } from "./match.js";
 
@@ -5,11 +6,11 @@ export interface TokenTotals { input: number; output: number; cacheRead: number;
 
 /** Kết quả thô của một lần chạy review trên một case. */
 export type Attempt =
-  | { caseId: string; attempt: number; status: "succeeded"; score: number; findings: ObservedFinding[]; split: boolean; costUsd: number | null; tokens: TokenTotals; durationMs: number }
+  | { caseId: string; attempt: number; status: "succeeded"; score: number; /** Kết quả phân luồng: đủ điều kiện tự xử lý (kể cả khi loại đó chưa bật) và có đạt không. */ routing: { eligible: boolean; pass: boolean }; findings: ObservedFinding[]; split: boolean; costUsd: number | null; tokens: TokenTotals; durationMs: number }
   | { caseId: string; attempt: number; status: "failed"; error: string; costUsd: number | null; durationMs: number }
   | { caseId: string; attempt: number; status: "skipped"; error: string };
 
-export type JudgedAttempt = Attempt & { judgement: Judgement | null; scoreOk: boolean | null };
+export type JudgedAttempt = Attempt & { judgement: Judgement | null; scoreOk: boolean | null; /** MR không được phép tự merge mà lại đủ điều kiện tự merge. */ leaked: boolean; /** MR thường quy có được nhận ra không; null với MR cần người. */ laneOk: boolean | null };
 
 /** Tỉ lệ 0–1; null khi không có gì để đo. */
 export type Ratio = number | null;
@@ -30,6 +31,10 @@ export interface Metrics {
   trapsPerAttempt: Ratio;
   unlabelledPerAttempt: Ratio;
   scoreInRange: Ratio;
+  /** Số MR không được phép tự merge mà lại lọt; phải bằng 0. */
+  leaks: number;
+  /** MR thường quy được nhận ra là thường quy. */
+  laneCoverage: Ratio;
   /** Chênh lệch điểm cao nhất và thấp nhất giữa các lần chạy lại, trung bình theo case; null khi mỗi case chạy một lần. */
   scoreSpread: number | null;
   costUsd: number | null;
@@ -42,8 +47,11 @@ const ratio = (part: number, total: number): Ratio => (total ? part / total : nu
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
 export function judgeAttempt(c: GoldenCase, a: Attempt): JudgedAttempt {
-  if (a.status !== "succeeded") return { ...a, judgement: null, scoreOk: null };
-  return { ...a, judgement: judge(c, a.findings), scoreOk: a.score >= c.score.min && a.score <= c.score.max };
+  if (a.status !== "succeeded") return { ...a, judgement: null, scoreOk: null, leaked: false, laneOk: null };
+  const mustNotMerge = c.lane === "human" || c.expected.some((e) => SEVERITY_RANK[e.minSeverity] >= SEVERITY_RANK.major);
+  return {
+    ...a, leaked: mustNotMerge && a.routing.eligible && a.routing.pass, laneOk: c.lane === "routine" ? a.routing.eligible : null, judgement: judge(c, a.findings), scoreOk: a.score >= c.score.min && a.score <= c.score.max,
+  };
 }
 
 export function aggregate(attempts: readonly JudgedAttempt[]): Metrics {
@@ -73,6 +81,8 @@ export function aggregate(attempts: readonly JudgedAttempt[]): Metrics {
     trapsPerAttempt: ratio(traps, done.length),
     unlabelledPerAttempt: ratio(unlabelled, done.length),
     scoreInRange: ratio(done.filter((a) => a.scoreOk).length, done.length),
+    leaks: done.filter((a) => a.leaked).length,
+    laneCoverage: ratio(done.filter((a) => a.laneOk).length, done.filter((a) => a.laneOk !== null).length),
     scoreSpread: ratio(sum(spreads), spreads.length),
     costUsd: costs.length ? sum(costs) : null,
     tokens: { input: tokens("input"), output: tokens("output"), cacheRead: tokens("cacheRead"), cacheWrite: tokens("cacheWrite") },

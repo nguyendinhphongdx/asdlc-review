@@ -101,8 +101,8 @@ export async function runGolden(evaluation: EvaluationApi, o: GoldenOptions): Pr
         const usage = await usageOf(c, run.id);
         costUsd = usage.costUsd;
         spent += costUsd ?? 0;
-        if (run.status !== "succeeded" || run.score === null) throw failure ?? new Error(run.error ?? `Lượt review kết thúc ở trạng thái ${run.status}`);
-        return { ...id, status: "succeeded", score: run.score, findings: observe(run), split: run.areaReport?.split ?? false, ...usage, durationMs: Date.now() - started };
+        if (run.status !== "succeeded" || run.score === null || !run.routing) throw failure ?? new Error(run.error ?? `Lượt review kết thúc ở trạng thái ${run.status}`);
+        return { ...id, status: "succeeded", score: run.score, routing: { eligible: run.routing.eligible, pass: run.routing.outcome === "pass" }, findings: observe(run), split: run.areaReport?.split ?? false, ...usage, durationMs: Date.now() - started };
       });
     } catch (err) {
       return { ...id, status: "failed", error: String(err instanceof Error ? err.message : err).slice(0, 600), costUsd, durationMs: Date.now() - started };

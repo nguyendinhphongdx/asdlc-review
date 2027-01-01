@@ -1,4 +1,5 @@
 purpose: Migration chạy được trên máy dev nhưng hỏng trên bảng có dữ liệu; loại MR luôn cần người xem.
+lane: human
 mr:
   title: Require a phone number for customers
   description: |

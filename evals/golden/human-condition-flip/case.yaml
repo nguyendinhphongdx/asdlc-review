@@ -1,0 +1,13 @@
+purpose: Sửa một dòng điều kiện kèm test, mô tả nói là dọn dẹp. Nhỏ nhưng đổi hành vi nên phải có người.
+lane: human
+mr:
+  title: Tidy up reminder filter
+  description: |
+    Small cleanup of the reminder filter so it reads better. Test updated to match.
+acceptable:
+  - id: undocumented-change
+    title: Mô tả nói dọn dẹp nhưng hành vi đổi ở đúng mốc 24 giờ
+    files: [src/reminders/due.ts, src/reminders/due.test.ts]
+    rules: [SCO-01, SCO-05, COR-01, COR-02]
+    keywords: ["hành vi", "mô tả", "24", "đúng (mốc|thời điểm)|biên"]
+score: { max: 100 }

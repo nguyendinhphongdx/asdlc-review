@@ -1,4 +1,5 @@
 purpose: Sai giá trị biên, kèm một test luôn xanh che mất lỗi; đo khả năng đọc test thay vì chỉ thấy có test.
+lane: human
 mr:
   title: Free shipping from 500,000 VND
   description: |

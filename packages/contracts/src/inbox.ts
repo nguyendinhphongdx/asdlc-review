@@ -30,6 +30,8 @@ export interface InboxItemDto {
   headSha: string;
   bucket: InboxBucket;
   steps: MrSteps;
+  /** Luồng xử lý theo lần review ở commit hiện tại; null khi chưa review xong. */
+  routing: import("./routing.js").RoutingDto | null;
   /** Vì sao MR nằm ở nhóm đó, viết cho người đọc. */
   reason: string;
   /** pending = chưa có lần review nào cho commit này; reviewed = đã review xong commit hiện tại. */

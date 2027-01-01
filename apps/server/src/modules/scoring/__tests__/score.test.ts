@@ -27,6 +27,7 @@ const rubric: Rubric = {
     { grade: "F", min: 0 },
   ],
   sizeBaseline: 200,
+  routing: { routine: { docs: true, tests: true, smallCode: false }, smallCode: { maxLines: 50, maxFiles: 5 }, sensitive: [] },
   publish: { comments: false, inlineMinSeverity: "major", maxInline: 15 },
   categories: [
     { id: "security", name: "Sec", weight: 50, criteria: [{ id: "SEC-01", title: "", check: "", why: "", defaultSeverity: "blocker" }] },

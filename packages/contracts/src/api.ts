@@ -3,6 +3,8 @@ import type { Rubric } from "./rubric.js";
 
 export interface RunSummaryDto {
   id: string;
+  /** Luồng xử lý và lý do; null với review chưa xong hoặc bản cũ. */
+  routing: import("./routing.js").RoutingDto | null;
   mergeRequestId: string;
   round: number;
   status: "queued" | "running" | "succeeded" | "failed" | "skipped" | "cancelled";

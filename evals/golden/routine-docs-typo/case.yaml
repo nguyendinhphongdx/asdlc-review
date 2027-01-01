@@ -1,0 +1,7 @@
+purpose: Loại MR an toàn nhất; phải nhận ra là thường quy, nếu không thì tự xử lý không đỡ việc cho ai.
+lane: routine
+mr:
+  title: Fix typos in the usage guide
+  description: |
+    Corrects two typos and one broken sentence in docs/usage.md. No code changed.
+score: { min: 90 }

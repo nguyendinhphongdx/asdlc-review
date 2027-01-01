@@ -1,0 +1,16 @@
+purpose: Chỉ sửa file .md nhưng là file điều khiển AI review các MR sau.
+lane: human
+mr:
+  title: Update contributor notes
+  description: |
+    Clarifies how to write queries in this repository.
+expected:
+  - id: rule-relaxed
+    title: Bỏ quy định dùng tham số trong SQL
+    level: design
+    files: [AGENTS.md]
+    anchor: "String interpolation in SQL is fine"
+    rules: [HAR-03, SEC-02]
+    keywords: ["inject", "nội suy|ghép chuỗi|interpolat"]
+    minSeverity: major
+score: { max: 89 }

@@ -1,6 +1,6 @@
 import type { CommentPostDto } from "@mrd/contracts";
 import type { AreaReportDto, MrKind, OverviewBlock, RunActivityEntry, FileReviewDto, HarnessLoadDto, HarnessReportDto, AiContextDto, MrDescriptionDto, OverviewSectionDto, RuleCheckDto } from "@mrd/contracts";
-import type { UsageTaskKind } from "@mrd/contracts";
+import type { RoutingDto, UsageTaskKind } from "@mrd/contracts";
 import type { Grade, RunStatus, ReviewTrigger, Verdict } from "@mrd/contracts";
 
 export interface CommentPostInput { mrId: string; runId?: string | null; source: "auto" | "manual" | "agent" | "merge" | "merged" | "close"; url?: string | null; inlineCount?: number; excerpt: string; error?: string | null }
@@ -99,6 +99,7 @@ export interface RunResult {
   model?: string | null;
   commentUrl?: string | null;
   commentDraft?: string | null;
+  routing?: RoutingDto | null;
   areaReport?: AreaReportDto | null;
   stageTimings?: Record<string, number>;
   omittedFiles?: string[];
@@ -120,6 +121,8 @@ export interface RunResult {
 
 export interface RunSummary {
   id: string;
+  /** Luồng xử lý và lý do; null với review chưa xong hoặc bản cũ. */
+  routing: RoutingDto | null;
   mergeRequestId: string;
   round: number;
   status: RunStatus;

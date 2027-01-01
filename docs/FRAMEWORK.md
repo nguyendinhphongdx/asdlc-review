@@ -59,6 +59,17 @@ AI không giữ phiên giữa các lần review. "Trí nhớ" đến từ ba t�
 ## Đăng comment lên MR (`publish`)
 Mỗi framework có mục `publish`: `comments` (tự đăng comment tổng + inline lên MR), `inlineMinSeverity`, `maxInline`. **Mặc định tắt** ở mọi bản dựng sẵn: review chỉ chấm điểm và hiện trên dashboard. Muốn bật, tạo bản chỉnh sửa (fork) rồi bật ở Framework → Chỉnh sửa → "Đăng comment lên MR". `.asdlc.yml` của repo không bật được mục này.
 
+## Phân luồng MR (`routing`)
+Quyết định MR nào thường quy, MR nào cần người. Hiện chỉ gắn nhãn để quan sát; thiết kế và danh sách vùng nhạy cảm có sẵn ở [PLAN-MR-ROUTING.md](PLAN-MR-ROUTING.md).
+```yaml
+routing:
+  routine: { docs: true, tests: true, smallCode: false }   # loại được phép không qua người
+  smallCode: { maxLines: 50, maxFiles: 5 }
+  sensitive:                                               # thêm vào vùng có sẵn, không bớt được
+    - { label: "Lõi tính giá", paths: ["src/pricing/**"] }
+```
+`.asdlc.yml` chỉ khai được `routing.sensitive`, tức là chỉ siết thêm.
+
 ## Quy tắc bảo mật nền (`locked`)
 Rule `SEC-01` (lộ secret) và gate `secret-leak`, `critical-security` luôn áp dụng. Với bản fork và với `.asdlc.yml`: không tắt rule, không hạ mức độ, không xoá gate, không nới trần gate. Server kiểm tra; cờ `locked` do server giữ, client không đổi được.
 

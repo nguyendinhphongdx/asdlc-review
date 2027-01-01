@@ -13,3 +13,4 @@ export * from "./overview.js";
 export * from "./areas.js";
 export * from "./coaching.js";
 export * from "./sync.js";
+export * from "./routing.js";

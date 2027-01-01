@@ -1,5 +1,5 @@
 import type { ChangeAreaDto, Finding } from "@mrd/contracts";
-import { parseDiff } from "./domain/diff.js";
+import { parseDiff, type DiffFile } from "./domain/diff.js";
 import { buildAreas, buildDigest, packDiff, shouldSplit, splitDiffByFile, type SplitDecision } from "./domain/areas.js";
 import { anchorEvidence, type Anchor } from "./domain/evidence.js";
 import { analyze, type ChangedFile } from "./domain/detectors.js";
@@ -27,6 +27,8 @@ export interface AnalysisApi {
   areas(req: { files: ChangedFile[]; diff?: string; maxAreas?: number }): ChangeAreaDto[];
   /** Có nên review theo khu vực (MR lớn/vượt ngân sách) hay giữ một lượt. */
   shouldSplit(input: { files: number; lines: number; areas: number; omitted: number; maxFiles?: number; maxLines?: number }): SplitDecision;
+  /** File trong diff: trạng thái, đường dẫn cũ, các dòng thêm và xoá. */
+  parseDiff(diff: string): DiffFile[];
   /** Tách diff đầy đủ theo file. */
   splitDiff(diff: string): Map<string, string>;
   /** Gói diff của một khu vực thành các phần vừa ngân sách; file quá lớn trả trong `omitted`. */
@@ -41,6 +43,7 @@ export function createAnalysisModule(): AnalysisApi {
     areas: (req) => buildAreas(req.files, { diffFiles: req.diff ? parseDiff(req.diff) : [], maxAreas: req.maxAreas }),
     shouldSplit,
     anchorEvidence,
+    parseDiff,
     splitDiff: splitDiffByFile,
     packDiff,
     digest: buildDigest,

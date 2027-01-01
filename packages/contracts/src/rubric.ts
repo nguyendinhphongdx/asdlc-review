@@ -1,5 +1,6 @@
 import type { Severity } from "./finding.js";
 import type { OverviewView } from "./overview.js";
+import type { RoutingPolicy } from "./routing.js";
 
 export type Grade = "A" | "B" | "C" | "D" | "F";
 export type Verdict = "approve" | "comment" | "request_changes";
@@ -55,6 +56,7 @@ export interface Rubric {
   categories: RubricCategory[];
   repoNotes?: string;
   publish: PublishPolicy;
+  routing: RoutingPolicy;
   overview?: OverviewSpec;
   mrDescription?: MrDescriptionSpec;
 }

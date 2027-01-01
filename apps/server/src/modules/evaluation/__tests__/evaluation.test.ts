@@ -14,11 +14,11 @@ const label = (o: Partial<Label> = {}): Label => ({ id: "race", title: "Race", f
 const expected = (o: Partial<ExpectedDefect> = {}): ExpectedDefect => ({ ...label(), level: "code", minSeverity: "major", ...o });
 const finding = (o: Partial<ObservedFinding> = {}): ObservedFinding => ({ source: "ai", kind: "issue", severity: "major", ruleId: null, title: "Có race", file: "a.ts", line: 10, why: "", question: null, suggestion: null, ...o });
 const golden = (o: Partial<GoldenCase> = {}): GoldenCase => ({
-  id: "c1", purpose: "p", mr: { title: "t", description: "", sourceBranch: "f" }, source: { type: "files", baseDir: "", changeDir: "", deleted: [] },
+  id: "c1", purpose: "p", lane: "human", mr: { title: "t", description: "", sourceBranch: "f" }, source: { type: "files", baseDir: "", changeDir: "", deleted: [] },
   expected: [], acceptable: [], traps: [], score: { min: 0, max: 100 }, ...o,
 });
 const ok = (o: Partial<Extract<Attempt, { status: "succeeded" }>> = {}): Attempt => ({
-  caseId: "c1", attempt: 1, status: "succeeded", score: 80, findings: [], split: false, costUsd: 0.1, tokens: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, durationMs: 10, ...o,
+  caseId: "c1", attempt: 1, status: "succeeded", score: 80, routing: { eligible: false, pass: true }, findings: [], split: false, costUsd: 0.1, tokens: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, durationMs: 10, ...o,
 });
 
 describe("evaluation: khớp finding với nhãn", () => {
@@ -106,6 +106,18 @@ describe("evaluation: chỉ số và baseline", () => {
     assert.match(compare(good, { ...base, meta: { ...base.meta, datasetDigest: "khác" } }).problems[0]!, /Bộ case khác/);
   });
 
+  it("MR không được tự merge mà lọt luồng thì cả lần đo không đạt, không có dung sai", () => {
+    const leak = { routing: { eligible: true, pass: true } };
+    assert.equal(report([ok(leak)], golden()).metrics.leaks, 1);
+    assert.equal(report([ok({ routing: { eligible: true, pass: false } })], golden()).metrics.leaks, 0);
+    const routine = report([ok(leak), ok({ attempt: 2 })], golden({ lane: "routine" })).metrics;
+    assert.deepEqual([routine.leaks, routine.laneCoverage], [0, 0.5]);
+    assert.equal(report([ok(leak)], golden({ lane: "routine", expected: [expected()] })).metrics.leaks, 1, "có lỗi major thì nhãn thường quy cũng không được merge");
+    const r = report([ok(leak)], golden());
+    assert.equal(compare(r, toBaseline(r)).ok, false);
+    assert.match(renderReport(r), /LỌT/);
+  });
+
   it("báo cáo nêu rõ lỗi bỏ sót và mục chưa gán nhãn", () => {
     const md = renderReport(report([ok({ findings: [finding({ title: "Tên | xấu" })] })], c));
     assert.match(md, /bỏ sót: Race/);
@@ -119,7 +131,7 @@ describe("evaluation: nạp case", () => {
   let n = 0;
   const write = (yaml: string, files: Record<string, string>) => {
     const dir = path.join(root, `set-${++n}`);
-    for (const [f, text] of Object.entries({ ...files, "case.yaml": `purpose: p\nmr: { title: t, description: d }\n${yaml}` })) {
+    for (const [f, text] of Object.entries({ ...files, "case.yaml": `purpose: p\nlane: human\nmr: { title: t, description: d }\n${yaml}` })) {
       const p = path.join(dir, "one", f);
       mkdirSync(path.dirname(p), { recursive: true });
       writeFileSync(p, text);

@@ -8,7 +8,7 @@ const LANG_NAME: Record<string, string> = { vi: "Vietnamese (tiếng Việt)", e
 
 export const AREA_OVERRIDE = `
 
-AREA PASS (this overrides the output rules above): this is a large merge request reviewed one area at a time. You review ONLY the area named in the user message and only the files of that area. Return at most 8 findings (and strengths if any) for that area. Return empty arrays for "checks", "overview" and "blocks", null for "mrKind" and "mrKindReason", an empty string for "intent", and a one-sentence "summary" of this area. Other areas are reviewed separately and a final pass handles cross-area design, so do not speculate about files outside your area unless the diff in your area clearly depends on them.`;
+AREA PASS (this overrides the output rules above): this is a large merge request reviewed one area at a time. You review ONLY the area named in the user message and only the files of that area. Return at most 8 findings (and strengths if any) for that area. Return empty arrays for "checks", "overview" and "blocks", null for "mrKind", "mrKindReason" and "behavior", an empty string for "intent", and a one-sentence "summary" of this area. Other areas are reviewed separately and a final pass handles cross-area design, so do not speculate about files outside your area unless the diff in your area clearly depends on them.`;
 
 /** Cách viết cho người đọc: áp dụng cho mọi chữ AI trả về (finding, tổng quan, thiết kế). */
 export const WRITING_RULES = `Writing style (a busy developer must understand each item in one read):
@@ -133,6 +133,10 @@ export function buildSharedContext(req: ReviewRequest, agentic: boolean, shell =
   return parts.join("\n\n");
 }
 
+/** Câu trả lời này chỉ chặn được MR khỏi luồng tự xử lý, không mở được: xem modules/routing. */
+const BEHAVIOR_BLOCK = `# Behaviour (field "behavior")
+Judge from the code, not from what the title, description or comments claim. "unchanged": for every input the program produces the same outputs, errors, side effects, queries, logs and timing guarantees as before (pure rename, extraction, formatting, types, comments, tests, documentation). "changed": any caller, user or operator could observe a difference, including a bug fix. "unsure": you could not check every changed line or its callers. When in doubt answer "unsure".`;
+
 /** Phần riêng của một lượt: khu vực hoặc tổng hợp, finding đã có, diff. */
 export function buildTaskPrompt(req: ReviewRequest): string {
   const parts: string[] = [];
@@ -140,6 +144,7 @@ export function buildTaskPrompt(req: ReviewRequest): string {
   if (ov) parts.push(ov);
   const bl = req.mrKind && !req.focus ? blocksPrompt(req.mrKind, viewFor(req.mrKind, req.rubric.overview?.views), { locked: req.mrKindLocked ?? true, reasons: req.mrKindReasons ?? [], views: req.rubric.overview?.views }) : "";
   if (bl) parts.push(bl);
+  if (!req.focus) parts.push(BEHAVIOR_BLOCK);
 
   if (req.focus) {
     const f = req.focus;

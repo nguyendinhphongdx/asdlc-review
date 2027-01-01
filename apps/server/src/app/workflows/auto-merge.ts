@@ -1,10 +1,13 @@
 import type { Logger } from "../../kernel/logger.js";
-import type { MrNoteDto } from "@mrd/contracts";
+import type { MrNoteDto, Severity } from "@mrd/contracts";
 import { toDiscussionDto } from "../discussion.js";
 import type { Modules } from "../modules.js";
 import { isPassed } from "../pass.js";
 import { matchesBranch } from "./request-review.js";
 import { toSnapshot } from "./mappers.js";
+
+/** Mức lỗi chặn tự merge. Major cũng chặn: điểm một mình để lọt lỗi thiết kế (docs/PLAN-MR-ROUTING.md mục 2). */
+const SERIOUS: ReadonlySet<string> = new Set<Severity>(["blocker", "critical", "major"]);
 
 /** Người còn đang nói chuyện: luồng có người viết mà chưa giải quyết, hoặc comment của người sau lượt review. */
 export function peopleWaiting(notes: MrNoteDto[], since: string): string | null {
@@ -24,8 +27,8 @@ export function createAutoMerge(m: Modules, log: Logger) {
   async function tryMerge(repo: Awaited<ReturnType<Modules["repos"]["list"]>>[number], rec: { id: string; iid: number; memberId: string | null }, flagged: boolean): Promise<string | null | undefined> {
     const last = await m.reviews.latestSucceeded(rec.id);
     if (!last) return undefined;
-    const criticals = last.findings.filter((f) => f.kind === "issue" && (f.severity === "blocker" || f.severity === "critical"));
-    if (!isPassed(last.score, criticals.filter((f) => f.severity === "blocker").length, await m.settings.get("passScore"))) return undefined;
+    const serious = last.findings.filter((f) => f.kind === "issue" && SERIOUS.has(f.severity));
+    if (!isPassed(last.score, serious.filter((f) => f.severity === "blocker").length, await m.settings.get("passScore"))) return undefined;
     const platform = repo.platform as "gitlab" | "github";
     const mr = await m.scm.getMergeRequest(platform, repo.fullPath, rec.iid);
     if (mr.state !== "opened") return undefined;
@@ -33,10 +36,12 @@ export function createAutoMerge(m: Modules, log: Logger) {
     if (flagged) return "MR được đánh dấu quan trọng, bạn tự merge";
     if (mr.draft) return "đang là nháp";
     if (repo.targetBranches && !matchesBranch(repo.targetBranches, mr.targetBranch)) return "nhánh đích ngoài phạm vi";
-    if (criticals.length) return "còn lỗi nghiêm trọng";
+    if (serious.length) return "còn lỗi từ major trở lên";
     if (last.omittedFiles.length) return `còn ${last.omittedFiles.length} file chưa được review`;
     if (mr.conflicts) return "đang xung đột";
     if (mr.mergeBlocker !== null) return mr.mergeBlocker ?? "không rõ nền tảng có cho merge không";
+    // Nền tảng cho merge cả MR không có pipeline; tự merge thì phải có bằng chứng code đã chạy qua kiểm tra.
+    if (mr.pipeline !== "passed") return mr.pipeline === "none" ? "MR không có pipeline, bạn tự merge" : "chưa rõ pipeline đã đạt chưa";
     const d = toDiscussionDto(await m.scm.listDiscussion(platform, repo.fullPath, mr.iid), mr.authorUsername, [m.publisher.summaryMarker, m.publisher.inlineMarker]);
     const people = peopleWaiting(d.notes, new Date(last.createdAt).toISOString());
     if (people) return people;

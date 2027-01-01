@@ -32,6 +32,10 @@ export interface MrInfo {
   conflicts?: boolean;
   /** Lý do nền tảng chưa cho merge (CI, phê duyệt...); null = merge được; undefined = không rõ (coi như chưa). */
   mergeBlocker?: string | null;
+  /** Pipeline của commit mới nhất; "none" = nền tảng không có pipeline nào; undefined = không rõ. */
+  pipeline?: "passed" | "not_passed" | "none";
+  /** Nhánh nguồn nằm ở repo khác (fork); undefined = không rõ. */
+  fromFork?: boolean;
 }
 
 export interface MergeOptions { squash?: boolean }

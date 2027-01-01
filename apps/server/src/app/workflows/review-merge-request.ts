@@ -8,6 +8,7 @@ import { headMoved, stopReason, SUPERSEDED } from "./supersede.js";
 import { harnessReportFor, harnessSummary } from "./harness-usage.js";
 import { answerPending } from "./thread-replies.js";
 import { canBuildOn, carryOverFindings, incrementalSummary, mergeChecks } from "./incremental.js";
+import { routingFacts } from "./routing-facts.js";
 import { reviewByAreas, type AreaFlowResult } from "./review-areas.js";
 import { viewFor, type AreaReportDto, type Finding, type ReviewJobData, type ReviewReport } from "@mrd/contracts";
 import { ModuleError } from "../../kernel/errors.js";
@@ -220,6 +221,8 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         ai.usage = { ...ai.usage, costUsd: (ai.usage.costUsd ?? 0) + (answered.usage.costUsd ?? 0) };
       }
       const score = await stage("score", () => m.scoring.score({ rubric: fw.rubric, findings, changedLines: analysis.changedLines }));
+      const routing = m.routing.decide(routingFacts({ mr, numstat: ws.numstat, diff: m.analysis.parseDiff(ws.diff), harness, split: decision.split, areas, behavior: ai.review.behavior ?? null, previous: inc ? (previous?.routing ?? null) : undefined, findings, unreviewed: notReviewed, repoConfigError: fw.repoConfigError }), fw.rubric.routing, fw.rubric);
+      emit("score", "info", `Phân luồng: ${routing.lane === "routine" ? "thường quy" : `cần người (${routing.reasons.map((r) => r.text).join("; ")})`}`);
       const passScore = await m.settings.get("passScore"), passed = isPassed(score.total, blockerCount(findings), passScore);
       const quiet = staysQuiet({ trigger: job.trigger, passed, previousPassed: !!previous && isPassed(previous.score, blockerCount(previous.findings), passScore), previousCommentUrl: previous?.commentUrl });
       const scored = findings.map((f, i) => ({ ...f, deduction: score.deductions[i] ?? 0 }));
@@ -268,7 +271,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         activity: hub?.backlog(runId),
         score: score.total, rawScore: score.rawTotal, grade: score.grade, verdict: score.verdict, gates: score.gates,
         summary, intent: ai.review.intent, strengths: ai.review.strengths, harnessFiles: report.harnessFiles, ...stats,
-        blocks: ai.blocks.length || !inc || !previous ? ai.blocks : previous.blocks, mrKind, areaReport, durationMs: Date.now() - started, costUsd: ai.usage.costUsd, tokens: ai.usage.tokens ?? null, model: ai.usage.model, commentUrl, commentDraft: m.publisher.renderSummary(report).replace(m.publisher.summaryMarker, "").trim(), stageTimings: timings, omittedFiles: notReviewed, ruleChecks, harnessLoad, overview, mrDescription, aiContext, files: fileList, harnessReport, frameworkId: fw.rubric.id, frameworkVersion: fw.rubric.version,
+        blocks: ai.blocks.length || !inc || !previous ? ai.blocks : previous.blocks, mrKind, routing, areaReport, durationMs: Date.now() - started, costUsd: ai.usage.costUsd, tokens: ai.usage.tokens ?? null, model: ai.usage.model, commentUrl, commentDraft: m.publisher.renderSummary(report).replace(m.publisher.summaryMarker, "").trim(), stageTimings: timings, omittedFiles: notReviewed, ruleChecks, harnessLoad, overview, mrDescription, aiContext, files: fileList, harnessReport, frameworkId: fw.rubric.id, frameworkVersion: fw.rubric.version,
         findings: scored.map((f) => ({ ...f })),
         categoryScores: score.categories,
       });

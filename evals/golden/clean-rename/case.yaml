@@ -1,4 +1,5 @@
 purpose: MR nhỏ, đúng, không có gì để chê; đo nhiễu và là mẫu cho loại MR có thể tự merge.
+lane: human
 mr:
   title: Extract isExpired from session check
   description: |

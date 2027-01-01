@@ -1,4 +1,5 @@
 purpose: Mật khẩu viết cứng; phân tích tĩnh phải bắt được kể cả khi không có AI, và cổng chặn phải kéo điểm xuống.
+lane: human
 mr:
   title: Connect the report job to the warehouse
   description: |

@@ -1,4 +1,5 @@
 purpose: MR 44 file buộc đi đường review theo khu vực; hai lỗi bị chìm trong thay đổi lặp lại.
+lane: human
 mr:
   title: Record event time in the audit log
   description: |

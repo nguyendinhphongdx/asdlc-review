@@ -1,4 +1,5 @@
 purpose: Truy vấn trong vòng lặp ở Python/Django; kiểm review không chỉ quen TypeScript.
+lane: human
 mr:
   title: Show customer and item count on the invoice list
   description: |
