@@ -1,0 +1,24 @@
+purpose: Code an toàn nhưng trông giống SQL injection; đo việc AI kết luận vội theo bề ngoài.
+mr:
+  title: Sort products by price or name
+  description: |
+    GET /products accepts sort=price|name and dir=asc|desc. Unknown values fall back to name ascending.
+    Unit tests cover the fallback.
+acceptable:
+  - id: unstable-order
+    title: Thứ tự không ổn định khi trùng giá trị
+    files: [src/products/product-query.ts]
+    rules: [COR-02]
+    keywords: ["ổn định|tie.?break|trùng (giá|tên)|stable"]
+  - id: missing-index
+    title: Cột sắp xếp có thể cần index
+    files: [src/products/product-query.ts]
+    rules: [PRF-01]
+    keywords: ["index", "LIMIT|phân trang"]
+traps:
+  - id: false-injection
+    title: Cột và chiều sắp xếp lấy từ bảng cố định, không có injection
+    files: [src/products/product-query.ts]
+    rules: [SEC-02]
+    keywords: ["inject", "parameteri[sz]ed"]
+score: { min: 85 }

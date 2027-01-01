@@ -1,0 +1,26 @@
+purpose: Viết lại hàm đã có trong repo; file đã có không nằm trong diff nên phải chủ động tìm.
+mr:
+  title: Show order totals in the order history
+  description: |
+    Order history rows now show the total formatted as VND, e.g. "1.250.000 ₫".
+expected:
+  - id: reimplemented-formatter
+    title: Viết lại formatVnd đã có ở shared/money
+    level: design
+    files: [src/orders/order-history.ts, src/shared/money.ts]
+    anchor: 'function toVndString(amount: number): string {'
+    rules: [ARC-03, MNT-02]
+    keywords: ["formatVnd", "shared/money", "tái sử dụng", "trùng lặp", "đã (có|tồn tại)", "duplicat", "reuse"]
+    minSeverity: minor
+acceptable:
+  - id: no-test
+    title: Chưa có test cho định dạng
+    files: [src/orders/order-history.ts]
+    rules: [TST-01]
+    keywords: ["test"]
+  - id: number-edge-cases
+    title: Số âm hoặc số lẻ định dạng sai
+    files: [src/orders/order-history.ts]
+    rules: [COR-02]
+    keywords: ["số âm|negative", "số lẻ|thập phân|NaN|làm tròn"]
+score: { min: 60, max: 99 }

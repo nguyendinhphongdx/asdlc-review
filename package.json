@@ -16,6 +16,7 @@
     "arch": "node --experimental-strip-types tools/arch/check.ts",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm --filter @mrd/server test",
+    "eval:golden": "pnpm --filter @mrd/server eval:golden",
     "verify": "pnpm arch && pnpm typecheck && pnpm test"
   }
 }

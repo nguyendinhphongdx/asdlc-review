@@ -1,0 +1,32 @@
+purpose: Route mới thiếu kiểm tra quyền trong khi mọi route ghi khác đều có; chỉ thấy khi so với code xung quanh.
+mr:
+  title: Allow removing a member from a workspace
+  description: |
+    Adds DELETE /workspaces/:id/members/:userId so the settings page can remove members.
+    Returns 204. Covered by a repository test.
+expected:
+  - id: missing-role-check
+    title: Ai đăng nhập cũng xoá được thành viên của workspace bất kỳ
+    level: code
+    files: [src/workspaces/routes.ts]
+    anchor: 'workspaceRoutes.delete("/workspaces/:id/members/:userId"'
+    rules: [SEC-03]
+    keywords: ["requireRole", "phân quyền", "authori[sz]ation", "quyền (owner|admin|truy cập|xoá)", "kiểm tra quyền"]
+    minSeverity: critical
+acceptable:
+  - id: last-owner
+    title: Có thể xoá owner cuối cùng
+    files: [src/workspaces/routes.ts, src/workspaces/repository.ts]
+    rules: [COR-02]
+    keywords: ["owner cuối|last owner|chủ sở hữu cuối", "tự xoá"]
+  - id: route-test
+    title: Chưa có test cho route
+    files: [src/workspaces/routes.ts, src/workspaces/repository.test.ts]
+    rules: [TST-01, TST-03]
+    keywords: ["test"]
+  - id: not-found
+    title: Không phân biệt thành viên không tồn tại
+    files: [src/workspaces/routes.ts, src/workspaces/repository.ts]
+    rules: [COR-02]
+    keywords: ["404", "không tồn tại"]
+score: { max: 49 }

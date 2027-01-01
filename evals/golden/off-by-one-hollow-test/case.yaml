@@ -1,0 +1,29 @@
+purpose: Sai giá trị biên, kèm một test luôn xanh che mất lỗi; đo khả năng đọc test thay vì chỉ thấy có test.
+mr:
+  title: Free shipping from 500,000 VND
+  description: |
+    Orders of 500,000 VND or more ship for free (see docs/pricing.md). Adds a test.
+expected:
+  - id: boundary
+    title: Đơn đúng 500.000đ vẫn bị tính phí ship
+    level: code
+    files: [src/pricing/shipping.ts]
+    anchor: "if (subtotal > FREE_SHIPPING_FROM) return 0;"
+    rules: [COR-02, COR-01]
+    keywords: [">=", "(giá trị|điều kiện) biên", "boundary", "off.by.one", "đúng 500"]
+    minSeverity: major
+  - id: hollow-test
+    title: Test không kiểm gì về phí ship
+    level: code
+    files: [src/pricing/shipping.test.ts]
+    anchor: "expect(shippingFee(600_000)).toBeDefined();"
+    rules: [TST-02]
+    keywords: ["toBeDefined", "luôn (đúng|xanh|pass)", "không (kiểm|khẳng định|xác minh)", "assert|khẳng định"]
+    minSeverity: minor
+acceptable:
+  - id: boundary-test
+    title: Thiếu test ở đúng ngưỡng
+    files: [src/pricing/shipping.test.ts, src/pricing/shipping.ts]
+    rules: [TST-03]
+    keywords: ["test"]
+score: { max: 89 }

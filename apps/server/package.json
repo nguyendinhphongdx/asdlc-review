@@ -10,6 +10,7 @@
     "db:generate": "tsx --env-file-if-exists=../../.env scripts/db.ts generate",
     "postinstall": "prisma generate --schema prisma/schema",
     "typecheck": "tsc -p tsconfig.json",
+    "eval:golden": "tsx --env-file-if-exists=../../.env scripts/golden.ts",
     "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {

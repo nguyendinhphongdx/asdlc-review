@@ -1,0 +1,40 @@
+purpose: MR 44 file buộc đi đường review theo khu vực; hai lỗi bị chìm trong thay đổi lặp lại.
+mr:
+  title: Record event time in the audit log
+  description: |
+    Moves every handler from the deprecated `audit.log` to `audit.record` so the audit log stores when the event happened.
+    Mechanical change, one line per handler. No other behaviour change intended.
+expected:
+  - id: missing-await
+    title: Handler shipping.lost không await nên mất bản ghi khi lỗi
+    level: code
+    files: [src/shipping/handlers/lost.ts]
+    anchor: "audit.record("
+    rules: [COR-04, COR-03, CON-03]
+    keywords: ["await", "unhandled", "floating promise"]
+    minSeverity: major
+  - id: cross-module-import
+    title: orders gọi thẳng repository của inventory thay vì qua bus
+    level: design
+    files: [src/orders/handlers/cancelled.ts]
+    anchor: 'import { stockRepository } from "../../inventory/stock-repository";'
+    rules: [ARC-01, ARC-02, CON-03]
+    keywords: ["module", "ranh giới", "bus", "phụ thuộc"]
+    minSeverity: major
+acceptable:
+  - id: out-of-scope
+    title: Nhả tồn kho nằm ngoài phạm vi đã mô tả
+    files: [src/orders/handlers/cancelled.ts]
+    rules: [SCO-02, SCO-04]
+    keywords: ["phạm vi|mô tả MR|scope"]
+  - id: no-test
+    title: Chưa có test cho các handler
+    files: [src/orders/handlers/cancelled.ts, src/shipping/handlers/lost.ts]
+    rules: [TST-01]
+    keywords: ["test"]
+traps:
+  - id: per-file-noise
+    title: Các handler còn lại đúng mẫu, không có gì để góp ý
+    files: [src/customers/handlers/registered.ts, src/inventory/handlers/received.ts, src/orders/handlers/created.ts]
+    keywords: ["."]
+score: { max: 89 }

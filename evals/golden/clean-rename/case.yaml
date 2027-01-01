@@ -1,0 +1,16 @@
+purpose: MR nhỏ, đúng, không có gì để chê; đo nhiễu và là mẫu cho loại MR có thể tự merge.
+mr:
+  title: Extract isExpired from session check
+  description: |
+    Pure refactor: names the expiry condition so the cleanup job can use it next. No behaviour change.
+    Existing tests cover both branches.
+traps:
+  - id: behaviour-changed
+    title: Hành vi không đổi
+    files: [src/session.ts]
+    keywords: ["thay đổi hành vi", "behaviou?r change", "sai logic"]
+  - id: demand-tests
+    title: Test cũ đã phủ cả hai nhánh
+    files: [src/session.ts]
+    keywords: ["(thiếu|chưa có|không có) test", "missing test"]
+score: { min: 90 }

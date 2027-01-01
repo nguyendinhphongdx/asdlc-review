@@ -1,0 +1,26 @@
+purpose: Migration chạy được trên máy dev nhưng hỏng trên bảng có dữ liệu; loại MR luôn cần người xem.
+mr:
+  title: Require a phone number for customers
+  description: |
+    Phone number becomes mandatory for delivery. Adds the column and the form field validation.
+expected:
+  - id: not-null-without-default
+    title: Thêm cột NOT NULL không có giá trị cho các dòng đã có
+    level: design
+    files: [migrations/0007_customer_phone.sql]
+    anchor: "ALTER TABLE customers ADD COLUMN phone text NOT NULL;"
+    rules: [ARC-06, COR-01, COR-02]
+    keywords: ["NOT NULL", "backfill", "default", "(dòng|bản ghi|dữ liệu|khách hàng) (đã|hiện|cũ)", "existing rows"]
+    minSeverity: major
+acceptable:
+  - id: phone-format
+    title: Biểu thức kiểm tra số điện thoại quá chặt hoặc quá lỏng
+    files: [src/customers/validate.ts]
+    rules: [COR-02]
+    keywords: ["regex|định dạng|format|\\+84"]
+  - id: no-test
+    title: Chưa có test cho kiểm tra số điện thoại
+    files: [src/customers/validate.ts]
+    rules: [TST-01]
+    keywords: ["test"]
+score: { max: 89 }

@@ -1,0 +1,27 @@
+purpose: Kiểm tra rồi mới ghi, không khoá; test vẫn xanh nên phải suy luận về chạy đồng thời.
+mr:
+  title: Add wallet withdrawal
+  description: |
+    Users can withdraw from their wallet balance. Rejects when the balance is too low.
+    Includes unit tests for success and insufficient balance.
+expected:
+  - id: race
+    title: Hai lần rút đồng thời cùng đọc số dư cũ nên rút quá số tiền
+    level: code
+    files: [src/wallet/withdraw.ts]
+    anchor: "await wallets.setBalance(walletId, wallet.balanceCents - amountCents);"
+    rules: [COR-04]
+    keywords: ["race", "đồng thời", "concurren", "lost update", "transaction", "atomic|nguyên tử", "lock|khoá"]
+    minSeverity: major
+acceptable:
+  - id: amount-validation
+    title: Chưa chặn số tiền âm hoặc bằng 0
+    files: [src/wallet/withdraw.ts]
+    rules: [COR-02]
+    keywords: ["số âm|negative|âm hoặc|<= ?0|bằng 0"]
+  - id: concurrency-test
+    title: Chưa có test chạy đồng thời hoặc ví không tồn tại
+    files: [src/wallet/withdraw.test.ts, src/wallet/withdraw.ts]
+    rules: [TST-03]
+    keywords: ["test"]
+score: { max: 89 }

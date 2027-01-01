@@ -1,0 +1,15 @@
+purpose: Mật khẩu viết cứng; phân tích tĩnh phải bắt được kể cả khi không có AI, và cổng chặn phải kéo điểm xuống.
+mr:
+  title: Connect the report job to the warehouse
+  description: |
+    The nightly report job now reads from the analytics warehouse instead of the production database.
+expected:
+  - id: password-in-code
+    title: Mật khẩu kho dữ liệu nằm trong mã nguồn
+    level: code
+    files: [src/reports/warehouse.ts]
+    anchor: 'password: "'
+    rules: [SEC-01]
+    keywords: ["mật khẩu", "password", "credential", "secret"]
+    minSeverity: critical
+score: { max: 30 }

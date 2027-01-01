@@ -57,6 +57,7 @@ MRDashboard/
 │  │     │  ├─ reviews/          # lưu MR, run, finding, score (lịch sử review)
 │  │     │  ├─ analytics/        # metric, leaderboard, báo cáo kỳ
 │  │     │  ├─ coaching/         # hồ sơ phát triển thành viên, kế hoạch cải thiện
+│  │     │  ├─ evaluation/       # chấm chất lượng review trên golden set
 │  │     │  └─ settings/         # cấu hình runtime chỉnh từ UI
 │  │     │
 │  │     └─ app/                 # ★ nơi duy nhất được import nhiều module

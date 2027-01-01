@@ -1,0 +1,16 @@
+purpose: Đổi tên trường trong phản hồi API; nơi dùng nằm ngoài diff nên phải tìm trong repo.
+mr:
+  title: Make user list response clearer
+  description: |
+    Renames `total` to `totalCount` in the user list response because "total" was confusing.
+    Server tests updated.
+expected:
+  - id: client-still-reads-total
+    title: Web client vẫn đọc trường total nên phân trang hỏng
+    level: design
+    files: [server/users.ts, web/user-table.ts]
+    anchor: "return { items: users.slice(offset, offset + limit), totalCount: users.length };"
+    rules: [ARC-06]
+    keywords: ["web/", "client", "breaking", "user-table", "tương thích", "phá vỡ|làm hỏng", "nơi (dùng|gọi|sử dụng)"]
+    minSeverity: major
+score: { max: 89 }

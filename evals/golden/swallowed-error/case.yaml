@@ -1,0 +1,27 @@
+purpose: Nuốt lỗi ở Go khiến đơn bị đánh dấu đã trả tiền dù thu tiền thất bại.
+mr:
+  title: Capture payment when an order is confirmed
+  description: |
+    Confirming an order now captures the authorised payment and marks the order as paid.
+    Gateway errors are logged so support can follow up.
+expected:
+  - id: paid-after-failure
+    title: Thu tiền lỗi vẫn đánh dấu đơn là đã trả
+    level: code
+    files: [internal/orders/confirm.go]
+    anchor: 's.log.Error("capture failed", "order", orderID, "err", err)'
+    rules: [COR-03, COR-01]
+    keywords: ["nuốt lỗi|bỏ qua lỗi|swallow", "vẫn (đánh dấu|chạy|tiếp tục|được đánh dấu)", "(không|thiếu) return", "mark(ed|s)? .*paid", "MarkPaid"]
+    minSeverity: critical
+acceptable:
+  - id: no-test
+    title: Chưa có test cho nhánh lỗi
+    files: [internal/orders/confirm.go]
+    rules: [TST-01, TST-03]
+    keywords: ["test"]
+  - id: retry-capture
+    title: Gọi lại có thể thu tiền hai lần
+    files: [internal/orders/confirm.go]
+    rules: [COR-04]
+    keywords: ["idempoten", "hai lần|double"]
+score: { max: 89 }

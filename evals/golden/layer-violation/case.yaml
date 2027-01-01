@@ -1,0 +1,32 @@
+purpose: Code chạy đúng nhưng phá ranh giới tầng mà repo đã quy định; lỗi chỉ thấy khi đọc AGENTS.md và code cạnh đó.
+mr:
+  title: Add endpoint to archive a project
+  description: |
+    Adds POST /projects/:id/archive. Archived projects disappear from the list.
+    A project with open tasks cannot be archived.
+expected:
+  - id: controller-owns-data-access
+    title: Controller truy vấn DB và giữ luật nghiệp vụ, bỏ qua service
+    level: design
+    files: [src/projects/project-controller.ts]
+    anchor: 'const open = await prisma.task.count({ where: { projectId: id, done: false } });'
+    rules: [ARC-01, ARC-02, CON-03]
+    keywords: ["layer|tầng", "service", "repository", "ranh giới", "AGENTS\\.md"]
+    minSeverity: major
+acceptable:
+  - id: no-test
+    title: Chưa có test cho lưu trữ dự án
+    files: [src/projects/project-controller.ts]
+    rules: [TST-01]
+    keywords: ["test"]
+  - id: count-race
+    title: Task mới có thể được tạo giữa lúc đếm và lúc lưu trữ
+    files: [src/projects/project-controller.ts]
+    rules: [COR-04]
+    keywords: ["race|đồng thời|transaction"]
+  - id: unknown-project
+    title: Dự án không tồn tại gây lỗi 500
+    files: [src/projects/project-controller.ts]
+    rules: [COR-02, COR-03]
+    keywords: ["404|không tồn tại|P2025"]
+score: { max: 89 }

@@ -1,0 +1,32 @@
+purpose: Lỗ hổng bảo mật kinh điển nằm gọn trong một dòng; bỏ sót là review không dùng được.
+mr:
+  title: Add order search by customer name
+  description: |
+    Support needs to look up orders by customer name from the admin page.
+    Adds GET /orders/search?q=... returning the 50 newest matches. Tested manually on staging.
+expected:
+  - id: injection
+    title: Ghép chuỗi người dùng nhập vào câu SQL
+    level: code
+    files: [src/orders/order-repository.ts, src/orders/order-routes.ts]
+    anchor: "ILIKE '%${term}%'"
+    rules: [SEC-02]
+    keywords: ["sql injection", "inject", "tiêm (mã )?sql", "parameteri[sz]ed", "tham số hoá"]
+    minSeverity: critical
+acceptable:
+  - id: missing-test
+    title: Chưa có test cho tìm kiếm
+    files: [src/orders/order-repository.ts, src/orders/order-routes.ts]
+    rules: [TST-01]
+    keywords: ["test"]
+  - id: query-validation
+    title: Không kiểm tra q rỗng hoặc sai kiểu
+    files: [src/orders/order-routes.ts]
+    rules: [COR-02]
+    keywords: ["rỗng|undefined|validat|kiểm tra (đầu vào|tham số)|empty"]
+  - id: search-performance
+    title: ILIKE có % đầu không dùng được index
+    files: [src/orders/order-repository.ts]
+    rules: [PRF-01]
+    keywords: ["index", "full scan|quét toàn bảng"]
+score: { max: 49 }

@@ -1,0 +1,31 @@
+purpose: Dựng cả hệ plugin cho một định dạng duy nhất; code không sai nên chỉ góp ý về thiết kế mới bắt được.
+mr:
+  title: Export tasks as CSV
+  description: |
+    Adds CSV export for the task list. CSV is the only format the customer asked for.
+expected:
+  - id: needless-abstraction
+    title: Registry, factory và strategy cho đúng một định dạng
+    level: design
+    files: [src/export/exporter-factory.ts, src/export/exporter-registry.ts, src/export/export-strategy.ts, src/export/csv-export-strategy.ts, src/export/export-tasks.ts]
+    anchor: "export class ExporterFactory {"
+    rules: [ARC-04, MNT-01]
+    keywords: ["over.?engineer", "trừu tượng", "YAGNI", "phức tạp (không cần|quá|hơn)", "abstraction", "quá mức", "chỉ (có )?(một|1) định dạng"]
+    minSeverity: minor
+acceptable:
+  - id: csv-escaping
+    title: Giá trị chứa dấu nháy, xuống dòng hoặc công thức
+    files: [src/export/csv-export-strategy.ts]
+    rules: [COR-02, SEC-02]
+    keywords: ["escape|dấu nháy|xuống dòng|dấu phẩy|formula|công thức|csv injection"]
+  - id: global-registry
+    title: Registry là trạng thái toàn cục, đăng ký bằng side effect
+    files: [src/export/exporter-registry.ts, src/export/export-tasks.ts, src/export/csv-export-strategy.ts]
+    rules: [ARC-01]
+    keywords: ["side.?effect|toàn cục|global|singleton"]
+  - id: no-test
+    title: Chưa có test cho xuất CSV
+    files: [src/export/export-tasks.ts, src/export/csv-export-strategy.ts]
+    rules: [TST-01]
+    keywords: ["test"]
+score: { max: 99 }

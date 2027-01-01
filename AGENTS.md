@@ -13,3 +13,4 @@ Công cụ review MR (GitLab trước, GitHub sau) bằng AI, chấm điểm t�
 
 ## Lệnh
 `pnpm verify` = typecheck + arch + test. Sửa xong phải chạy `pnpm arch` và `pnpm test`.
+Đổi prompt/rubric/pipeline review: đo lại bằng `pnpm eval:golden` (gọi AI thật, tốn tiền; `--static-only` miễn phí), xem `docs/EVALS.md`. `evals/golden/**` là dữ liệu có lỗi cố ý, không phải code của dự án.

@@ -1,0 +1,27 @@
+purpose: Truy vấn trong vòng lặp ở Python/Django; kiểm review không chỉ quen TypeScript.
+mr:
+  title: Show customer and item count on the invoice list
+  description: |
+    The invoice list now shows the customer name and number of items per row.
+    The list page loads up to 500 invoices.
+expected:
+  - id: query-in-loop
+    title: Mỗi hoá đơn sinh thêm hai truy vấn
+    level: code
+    files: [billing/views.py]
+    anchor: '"customer": invoice.customer.name,'
+    rules: [PRF-01]
+    keywords: ["n ?\\+ ?1", "select_related", "prefetch", "truy vấn (trong|cho mỗi|mỗi)", "query (in|per|for each)"]
+    minSeverity: major
+acceptable:
+  - id: no-test
+    title: Chưa có test cho trường mới
+    files: [billing/views.py]
+    rules: [TST-01]
+    keywords: ["test"]
+traps:
+  - id: missing-login
+    title: View đã có login_required
+    files: [billing/views.py]
+    keywords: ["thiếu (xác thực|đăng nhập)", "missing (auth|login)"]
+score: { max: 89 }
