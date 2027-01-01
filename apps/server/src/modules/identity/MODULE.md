@@ -19,3 +19,4 @@ Không cần port ngoài.
 ## Quyết định
 - Một tài khoản chỉ thuộc một thành viên (kiểm bằng ràng buộc unique + kiểm trước khi ghi).
 - Tự tạo thành viên cho tác giả chưa biết để leaderboard chạy ngay không cần cấu hình tay; admin gộp/sửa sau.
+- `resolveOrCreate` gọi song song cho cùng tài khoản luôn trả cùng một thành viên; `identity.member.changed` chỉ phát một lần.

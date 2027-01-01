@@ -41,7 +41,7 @@ export function createStore(db: Db, specs: SyncTableSpec[]) {
             else if (!sameRow(spec, old, r)) await delegate(tx, spec.table).updateMany({ where: where(spec, r), data: r });
           }
         }
-      }, { timeout: 120_000, maxWait: 10_000 });
+      }, { timeout: 120_000 });
     },
     changes: (from: Snapshot, to: Snapshot) => diffSnapshots(specs, from, to),
   };

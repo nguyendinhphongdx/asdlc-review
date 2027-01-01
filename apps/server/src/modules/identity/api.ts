@@ -72,9 +72,16 @@ export function createIdentityModule(deps: IdentityDeps): IdentityApi {
     async resolveOrCreate(platform, username, displayName) {
       const hit = await repo.findByIdentity({ platform, username });
       if (hit) return hit;
-      const m = await repo.create({ displayName: displayName || username, identities: [{ platform, username }] });
-      changed(m.id);
-      return m.id;
+      try {
+        const m = await repo.create({ displayName: displayName || username, identities: [{ platform, username }] });
+        changed(m.id);
+        return m.id;
+      } catch (err) {
+        // Lượt khác vừa tạo cùng tài khoản (ràng buộc unique chặn bản thứ hai): dùng thành viên đó.
+        const winner = await repo.findByIdentity({ platform, username });
+        if (winner) return winner;
+        throw err;
+      }
     },
   };
 }
