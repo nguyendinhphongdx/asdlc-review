@@ -93,6 +93,10 @@ Trạng thái hiện tại: backend, web UI (shadcn/Tailwind), Electron, CI/rele
 
 ---
 
+Phân luồng MR (thường quy hay cần người), tự comment và tự merge: [PLAN-MR-ROUTING.md](PLAN-MR-ROUTING.md), chờ duyệt.
+
+---
+
 ## M4 — Người dùng, phân quyền, thông báo
 
 **BA**
