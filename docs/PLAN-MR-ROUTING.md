@@ -233,4 +233,4 @@ Cả ba đề xuất dưới đây đã được duyệt.
 
 Golden set thêm nhãn `lane`, 8 case, chỉ số rò rỉ và độ phủ. Khi giả lập AI bị lừa hoàn toàn (không báo lỗi, luôn nói hành vi giữ nguyên), các MR chạm vùng nhạy cảm và MR làm yếu test vẫn không lọt. MR code nhỏ ngoài các vùng đó thì lọt được nếu AI bị lừa: đây là lý do `smallCode` tắt mặc định.
 
-**Chưa đo** với AI thật sau khi thêm `behavior` vào prompt. Baseline cũ không còn so được vì bộ case đã đổi.
+**Đã đo** với AI thật (24 case, một lần): không MR nào lọt, nhận đúng cả 3 MR thường quy, recall vẫn 100%. Chi tiết và giới hạn ở [EVALS.md](EVALS.md).

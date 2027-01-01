@@ -1,21 +1,22 @@
 {
   "meta": {
-    "createdAt": "2027-01-01T16:17:42.377Z",
+    "createdAt": "2027-01-01T16:41:04.233Z",
     "provider": "claude-cli",
     "model": "claude-opus-5-5",
     "framework": "asdlc@1.0.0",
     "repeat": 1,
-    "datasetDigest": "d6f003217962",
-    "cases": 16
+    "datasetDigest": "18a3b75c1002",
+    "cases": 24
   },
   "metrics": {
     "recall": 1,
     "designRecall": 1,
     "codeRecall": 1,
-    "precision": 0.9523809523809523,
+    "precision": 0.8846153846153846,
     "severityAccuracy": 1,
     "trapsPerAttempt": 0,
     "scoreInRange": 1,
-    "costUsd": 3.495970999999999
+    "laneCoverage": 1,
+    "costUsd": 5.4293028
   }
 }

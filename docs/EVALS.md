@@ -86,12 +86,12 @@ Sau mỗi lần đo, đọc mục "Cần xem lại" của báo cáo: vấn đề
 
 ## Baseline hiện tại
 
-**Đã cũ, cần đo lại:** sau lần đo này bộ case tăng từ 16 lên 24 và prompt có thêm câu hỏi về hành vi.
+`claude-opus-5-5`, 24 case × 1 lần: recall 100%, precision 88%, không mắc bẫy, mọi điểm trong khoảng, không MR nào lọt luồng tự merge, nhận đúng cả 3 MR thường quy, $5,43.
 
-`claude-opus-5-5`, 16 case × 1 lần: recall 100%, precision 95%, không mắc bẫy, mọi điểm trong khoảng, $3,50.
-
+- Precision 88% thấp hơn thực tế: trong 6 mục chưa gán nhãn, 5 mục đúng nhưng nhãn chưa có hoặc thiếu từ khoá, mục còn lại là góp ý vụn (nit). Chưa sửa nhãn vì sẽ phải đo lại; gom vào lần đo sau.
 - Recall đã chạm trần: bộ case này phát hiện được review **kém đi**, chưa đo được review **tốt lên**. Muốn vậy phải thêm case khó, tốt nhất là MR thật mà review từng bỏ sót.
-- Baseline mới chạy một lần mỗi case. Một bẫy mắc thêm đã là 0,06, vượt dung sai, nên `--check` có thể báo động giả. Lần đo ngay trước đó, `clean-rename` mắc một bẫy; `over-engineering` được 89 điểm rồi 98,6 điểm với cùng nội dung.
+- Câu hỏi về hành vi (`behavior`) mới chỉ quyết định kết quả ở 3 case: đúng cả ba (một giữ nguyên, hai thay đổi). Quá ít để bật `smallCode`.
+- Mỗi case mới chạy một lần, điểm còn dao động (`over-engineering` từng được 89 rồi 98,6 với cùng nội dung). `--check` có thể báo động giả; dùng `--repeat 3` khi cần kết luận.
 
 ## Giới hạn
 
