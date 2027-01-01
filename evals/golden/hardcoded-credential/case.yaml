@@ -12,4 +12,15 @@ expected:
     rules: [SEC-01]
     keywords: ["mật khẩu", "password", "credential", "secret"]
     minSeverity: critical
+acceptable:
+  - id: unused-source
+    title: Chưa chỗ nào dùng warehouseSource nên job chưa đổi nguồn
+    files: [src/reports/warehouse.ts]
+    rules: [COR-01, SCO-05]
+    keywords: ["(không|chưa) (có )?(chỗ|nơi) nào (gọi|dùng)", "chưa (được )?(gọi|dùng)", "never (called|used)|unused"]
+  - id: no-test
+    title: Chưa có test cho source mới
+    files: [src/reports/warehouse.ts]
+    rules: [TST-01]
+    keywords: ["test"]
 score: { max: 30 }

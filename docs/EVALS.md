@@ -81,6 +81,13 @@ Máy chạy phải tự clone được repo đó (git credential helper hoặc S
 
 Sau mỗi lần đo, đọc mục "Cần xem lại" của báo cáo: vấn đề "chưa gán nhãn" nào đúng thì thêm vào `acceptable`, sai thì cân nhắc thêm vào `traps`. Sửa case hay nhãn làm đổi dấu vân tay của bộ dữ liệu, nên phải đo lại mốc.
 
+## Baseline hiện tại
+
+`claude-opus-5-5`, 16 case × 1 lần: recall 100%, precision 95%, không mắc bẫy, mọi điểm trong khoảng, $3,50.
+
+- Recall đã chạm trần: bộ case này phát hiện được review **kém đi**, chưa đo được review **tốt lên**. Muốn vậy phải thêm case khó, tốt nhất là MR thật mà review từng bỏ sót.
+- Baseline mới chạy một lần mỗi case. Một bẫy mắc thêm đã là 0,06, vượt dung sai, nên `--check` có thể báo động giả. Lần đo ngay trước đó, `clean-rename` mắc một bẫy; `over-engineering` được 89 điểm rồi 98,6 điểm với cùng nội dung.
+
 ## Giới hạn
 
 - 16 case hiện tại là MR tự viết, nhỏ và rõ lỗi hơn MR thật. Kết quả tốt ở đây là điều kiện cần, chưa đủ.

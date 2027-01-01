@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "createdAt": "2027-01-01T16:17:42.377Z",
+    "provider": "claude-cli",
+    "model": "claude-opus-5-5",
+    "framework": "asdlc@1.0.0",
+    "repeat": 1,
+    "datasetDigest": "d6f003217962",
+    "cases": 16
+  },
+  "metrics": {
+    "recall": 1,
+    "designRecall": 1,
+    "codeRecall": 1,
+    "precision": 0.9523809523809523,
+    "severityAccuracy": 1,
+    "trapsPerAttempt": 0,
+    "scoreInRange": 1,
+    "costUsd": 3.495970999999999
+  }
+}
