@@ -109,6 +109,7 @@ pnpm desktop
 |---|---|
 | `GITLAB_URL`, `GITLAB_TOKEN`, `GITLAB_WEBHOOK_SECRET` | Dự phòng; thường nhập trên UI (ưu tiên giá trị lưu trong DB). Webhook không có secret thì bị từ chối |
 | `MRD_SECRET_KEY` | Khoá mã hoá token trong DB (≥ 16 ký tự). Bỏ trống: tự tạo `data/secret.key` |
+| `MRD_API_TOKEN` | Mã truy cập giao diện và API (≥ 32 ký tự). Bỏ trống: tự tạo `data/api.token` |
 | `GITHUB_TOKEN`, `GITHUB_WEBHOOK_SECRET` | Cho GitHub (đang phát triển) |
 | `BOT_MENTION` | Từ khoá trong comment để trigger review |
 | `REVIEW_PROVIDER` | `claude-cli` \| `codex-cli` \| `gemini-api` \| `openai-compatible` |
@@ -126,6 +127,8 @@ Làm theo [docs/SETUP.md](docs/SETUP.md): nhập URL + token ở **Cài đặt �
 Repo có thể thêm `.asdlc.yml` (chọn framework, ghi đè trọng số, bỏ qua đường dẫn…). File được đọc từ **commit gốc của nhánh đích**, không phải nhánh MR, để tác giả không tự nới tiêu chí; sửa nó trong MR sẽ bị gắn cờ. Provider AI không chọn được qua file này.
 
 ## API
+Mọi đường dẫn `/api` (trừ `/api/health`) cần `Authorization: Bearer <mã truy cập>` hoặc đăng nhập trên giao diện.
+
 | Method | Đường dẫn | Mô tả |
 |---|---|---|
 | POST | `/webhooks/gitlab` | Webhook MR + comment |
@@ -159,7 +162,7 @@ Workflow `release.yml` chạy verify, build web, đóng gói `asdlc-review-<tag>
 | `release.yml` | push tag `v*` | tạo GitHub Release kèm gói |
 
 ## Bảo mật
-Diff và mô tả MR là dữ liệu không tin cậy; secret phát hiện được bị che, không lưu; token git chỉ truyền qua header từng lệnh; worktree bị gỡ `.claude/settings*.json`, `.mcp.json`, `.codex/config.toml` trước khi AI đọc.
+Giao diện và API cần mã truy cập; request từ tên máy lạ hoặc từ trang web khác bị từ chối (chặn DNS rebinding và CSRF). Một mã dùng chung cho cả app, chưa phân quyền theo người. Diff và mô tả MR là dữ liệu không tin cậy; secret phát hiện được bị che, không lưu; token git chỉ truyền qua header từng lệnh; worktree bị gỡ `.claude/settings*.json`, `.mcp.json`, `.codex/config.toml` trước khi AI đọc.
 
 ## Trạng thái
 MVP: backend, dashboard và luồng review đã có test end-to-end với git/SQLite thật và AI/GitLab giả. Chưa kiểm chứng trên môi trường thật: gọi `claude`/`codex` thực tế, webhook GitLab thật, Redis/BullMQ thật, GitHub.

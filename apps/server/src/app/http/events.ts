@@ -16,7 +16,6 @@ export function registerEventRoutes(app: FastifyInstance, c: Container) {
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
-      "Access-Control-Allow-Origin": req.headers.origin ?? "*",
     });
     const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     res.write("retry: 3000\n\n");

@@ -4,6 +4,9 @@ export type ErrorCode =
   | "invalid_input"
   | "conflict"
   | "unauthorized"
+  | "forbidden"
+  /** Chưa đăng nhập vào app. Tách khỏi `unauthorized` (có thể là lỗi token GitLab) để web biết khi nào cần đăng nhập lại. */
+  | "session_required"
   | "not_configured"
   | "upstream_error"
   | "timeout"
@@ -23,4 +26,4 @@ export class ModuleError extends Error {
 }
 
 export const httpStatusOf = (code: ErrorCode): number =>
-  ({ not_found: 404, invalid_input: 400, conflict: 409, unauthorized: 401, not_configured: 412, upstream_error: 502, timeout: 504, quota_exceeded: 402, internal: 500 })[code];
+  ({ not_found: 404, invalid_input: 400, conflict: 409, unauthorized: 401, forbidden: 403, session_required: 401, not_configured: 412, upstream_error: 502, timeout: 504, quota_exceeded: 402, internal: 500 })[code];

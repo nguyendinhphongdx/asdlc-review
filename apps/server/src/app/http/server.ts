@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { listRepoRules } from "../workflows/repo-rules.js";
 import path from "node:path";
-import cors from "@fastify/cors";
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -20,6 +19,7 @@ import type { Container } from "../container.js";
 import { registerConnectionRoutes } from "./connection.js";
 import { registerEventRoutes } from "./events.js";
 import { registerFrameworkAppRoutes } from "./framework.js";
+import { installGuard, type GuardOptions } from "./guard.js";
 import { REVIEW_QUEUE } from "../workflows/mappers.js";
 
 declare module "fastify" {
@@ -32,13 +32,14 @@ export interface ServerOptions {
   webDist: string;
   version: string;
   log: Logger;
+  guard: GuardOptions;
 }
 
 export async function buildServer(c: Container, opts: ServerOptions): Promise<FastifyInstance> {
   const { modules: m, workflows: w } = c;
   const app = Fastify({ logger: false, bodyLimit: 5 * 1024 * 1024 });
   installErrorHandler(app, opts.log);
-  await app.register(cors, { origin: [/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, /^app:\/\//] });
+  installGuard(app, opts.guard);
 
   // Giữ body thô để kiểm chữ ký webhook (GitHub HMAC).
   app.addContentTypeParser("application/json", { parseAs: "string" }, (req, body, done) => {

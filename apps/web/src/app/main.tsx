@@ -6,8 +6,9 @@ import "../index.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { RangeProvider } from "../kernel/range.js";
 import { App } from "./App.js";
+import { SessionGate } from "./session-gate.js";
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 createRoot(document.getElementById("root")!).render(
-  <StrictMode><QueryClientProvider client={qc}><RangeProvider><TooltipProvider><BrowserRouter><App /></BrowserRouter></TooltipProvider></RangeProvider></QueryClientProvider></StrictMode>,
+  <StrictMode><QueryClientProvider client={qc}><RangeProvider><TooltipProvider><SessionGate><BrowserRouter><App /></BrowserRouter></SessionGate></TooltipProvider></RangeProvider></QueryClientProvider></StrictMode>,
 );

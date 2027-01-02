@@ -11,6 +11,7 @@ import { run } from "../../kernel/exec.js";
 import { silentLogger } from "../../kernel/logger.js";
 import { buildContainer, type Container } from "../container.js";
 import { buildServer } from "../http/server.js";
+import { AUTH, TEST_GUARD } from "./test-guard.js";
 
 const SERVER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -24,7 +25,7 @@ describe("framework: fork, phiên bản, xoá an toàn (HTTP + DB thật)", () =
     await run("npx", ["--no-install", "prisma", "db", "push", "--skip-generate", "--schema", "prisma/schema"], { cwd: SERVER_DIR, env: { DATABASE_URL: cfg.databaseUrl }, timeoutMs: 120_000 });
     c = buildContainer({ ...cfg, frameworksDir: path.resolve(SERVER_DIR, "../../frameworks") }, silentLogger);
     await c.startWorkers();
-    app = await buildServer(c, { webDist: path.join(tmp, "none"), version: "test", log: silentLogger });
+    app = await buildServer(c, { webDist: path.join(tmp, "none"), version: "test", log: silentLogger, guard: TEST_GUARD });
   });
   after(async () => {
     await app.close();
@@ -32,7 +33,7 @@ describe("framework: fork, phiên bản, xoá an toàn (HTTP + DB thật)", () =
     rmSync(tmp, { recursive: true, force: true });
   });
 
-  const call = (method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH", url: string, payload?: unknown) => app.inject({ method, url, payload: payload as never });
+  const call = (method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH", url: string, payload?: unknown) => app.inject({ method, url, payload: payload as never, headers: AUTH });
   const toEdit = (d: FrameworkDetailDto, note = "n"): FrameworkEditInput => ({
     name: d.name, severity: d.severity, sizeBaseline: d.sizeBaseline, grades: d.grades, note,
     gates: d.gates.map((g) => ({ id: g.id, reason: g.reason, capTotal: g.capTotal, when: g.when })),

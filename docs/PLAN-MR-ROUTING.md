@@ -210,7 +210,7 @@ Sang bước 4 khi: rò rỉ bằng 0 qua 3 lần chạy lại, và ở bước 
 | Tác giả chia nhỏ MR để né người | Nhật ký lọc theo tác giả; vùng nhạy cảm không phụ thuộc cỡ |
 | Tên file không lộ vùng nhạy cảm | Framework và `.asdlc.yml` khai báo thêm đường dẫn |
 | Quá chặt nên ai cũng vẫn phải xem | Theo dõi độ phủ và nút "Xếp sai luồng", nới từng loại có số liệu |
-| API của app chưa có xác thực | Khoá API trước bước 3: ai gọi được API là merge được |
+| Ai gọi được API là merge được | Đã khoá: cần mã truy cập, chặn tên máy lạ và request từ trang khác |
 
 ## 10. Đã chốt
 

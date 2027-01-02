@@ -18,7 +18,11 @@ pnpm install
 pnpm build
 pnpm --filter @mrd/server start      # hoặc: pnpm desktop
 ```
-Mở http://localhost:4319.
+Server in ra một link dạng `http://localhost:4319/#token=…`. Mở link đó một lần để đăng nhập; trình duyệt nhớ phiên 30 ngày. App desktop tự đăng nhập.
+
+Ai có mã này là dùng được toàn bộ app (kể cả merge), nên đừng chia sẻ hay dán vào chat. Mã nằm ở `data/api.token` (hoặc đặt `MRD_API_TOKEN`); xoá file rồi khởi động lại để đổi mã, mọi phiên cũ hết hiệu lực.
+
+Mở từ máy khác: đặt `HOST=0.0.0.0` và `PUBLIC_URL` đúng địa chỉ bạn gõ trên trình duyệt, nên đặt sau reverse proxy có HTTPS. Truy cập bằng tên máy không khớp `PUBLIC_URL` sẽ bị từ chối.
 
 ## 1. Tạo token cho bot
 Nên dùng một **tài khoản bot riêng** (hoặc Project/Group Access Token) để comment hiện dưới tên bot, không phải tên bạn.
@@ -92,6 +96,8 @@ Trạng thái webhook trên trang repo: **Hoạt động** (đã nhận sự ki�
 | Webhook **Chưa nhận** | `PUBLIC_URL` GitLab không tới được; xem tab *Recent events* của webhook trên GitLab |
 | Review lỗi ở bước *clone* | Token thiếu `read_repository` hoặc bot không có quyền repo |
 | Review lỗi ở bước *review* | `claude` chưa đăng nhập hoặc không có trong `PATH` (đặt `CLAUDE_BIN`) |
+| *Địa chỉ truy cập không được phép* | Đang mở app bằng tên máy khác `localhost` và `PUBLIC_URL`: sửa `PUBLIC_URL` |
+| Bị hỏi mã truy cập | Phiên hết hạn hoặc mã đã đổi: mở lại link server in ra |
 | Đã review commit này | Cùng head SHA không review lại; dùng **Chạy lại** để ép |
 
 ## 7. Dữ liệu và sao lưu

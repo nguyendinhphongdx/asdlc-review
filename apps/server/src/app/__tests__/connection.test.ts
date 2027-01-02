@@ -11,6 +11,7 @@ import { run } from "../../kernel/exec.js";
 import { silentLogger } from "../../kernel/logger.js";
 import { buildContainer, type Container } from "../container.js";
 import { buildServer } from "../http/server.js";
+import { AUTH, TEST_GUARD } from "./test-guard.js";
 
 const SERVER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const TOKEN = "glpat-SUPERSECRETTOKEN1234";
@@ -53,7 +54,7 @@ describe("kết nối GitLab + webhook (HTTP thật, DB thật, GitLab giả)", 
     const log = { ...silentLogger, info: (m: string, x?: unknown) => logs.push(m + JSON.stringify(x ?? "")), warn: (m: string, x?: unknown) => logs.push(m + JSON.stringify(x ?? "")), error: (m: string, x?: unknown) => logs.push(m + JSON.stringify(x ?? "")) };
     c = buildContainer({ ...cfg, frameworksDir: path.resolve(SERVER_DIR, "../../frameworks") }, silentLogger);
     await c.startWorkers();
-    app = await buildServer(c, { webDist: path.join(tmp, "none"), version: "test", log: log as never });
+    app = await buildServer(c, { webDist: path.join(tmp, "none"), version: "test", log: log as never, guard: TEST_GUARD });
   });
   after(async () => {
     await app.close();
@@ -62,7 +63,7 @@ describe("kết nối GitLab + webhook (HTTP thật, DB thật, GitLab giả)", 
     rmSync(tmp, { recursive: true, force: true });
   });
 
-  const call = (method: "GET" | "POST" | "PUT" | "DELETE", url: string, payload?: unknown, headers?: Record<string, string>) => app.inject({ method, url, payload: payload as never, headers });
+  const call = (method: "GET" | "POST" | "PUT" | "DELETE", url: string, payload?: unknown, headers?: Record<string, string>) => app.inject({ method, url, payload: payload as never, headers: { ...AUTH, ...headers } });
 
   it("chưa cấu hình → test báo not_configured", async () => {
     const r = (await call("POST", "/api/connection/test", {})).json();

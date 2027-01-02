@@ -22,6 +22,9 @@ function richPath() {
 }
 const port = process.env.PORT ?? "4319";
 const url = `http://127.0.0.1:${port}`;
+/** Token truy cập API, mới mỗi lần mở app; chỉ truyền cho server con và cửa sổ của app. */
+const apiToken = process.env.MRD_API_TOKEN ?? randomBytes(32).toString("hex");
+const api = (p) => fetch(`${url}${p}`, { headers: { authorization: `Bearer ${apiToken}` } });
 let server;
 let win;
 let tray;
@@ -64,7 +67,7 @@ function startServer() {
   server = spawn(process.execPath, ["--import", "tsx", "--env-file-if-exists=../../.env", "src/main.ts"], {
     cwd: path.join(root, "apps/server"),
     env: {
-      ...process.env, ELECTRON_RUN_AS_NODE: "1", WEB_DIST: path.join(root, "apps/web/dist"), PORT: port, APP_VERSION: app.getVersion(), MRD_SECRET_KEY: masterKey(), PATH: richPath(),
+      ...process.env, ELECTRON_RUN_AS_NODE: "1", WEB_DIST: path.join(root, "apps/web/dist"), PORT: port, APP_VERSION: app.getVersion(), MRD_SECRET_KEY: masterKey(), MRD_API_TOKEN: apiToken, PATH: richPath(),
       // Bản đóng gói: dữ liệu để ở thư mục người dùng (không ghi vào bundle), hàng đợi lưu trong SQLite, quét MR định kỳ vì máy cá nhân khó nhận webhook.
       ...(app.isPackaged ? { DATA_DIR: path.join(app.getPath("userData"), "data"), REDIS_URL: process.env.REDIS_URL ?? "sqlite", POLL_INTERVAL_MIN: process.env.POLL_INTERVAL_MIN ?? "5" } : {}),
     },
@@ -133,7 +136,7 @@ async function flushComments() {
   const batch = pending; pending = []; flushTimer = undefined;
   if (watching()) return; // đang mở app thì đã có thông báo trong app
   let posts = [];
-  try { posts = await (await fetch(`${url}/api/comments?limit=300`)).json(); } catch { /* vẫn báo số lượng */ }
+  try { posts = await (await api(`/api/comments?limit=300`)).json(); } catch { /* vẫn báo số lượng */ }
   const ids = new Set(batch.map((e) => e.id));
   const mine = posts.filter((p) => ids.has(p.id));
   const failed = batch.filter((e) => e.failed).length;
@@ -159,7 +162,7 @@ async function flushStarted() {
   if (batch.length > 3) return notify(`AI bắt đầu review ${batch.length} MR`, "Mở app để theo dõi", "/");
   for (const runId of batch) {
     let r = null;
-    try { r = await (await fetch(`${url}/api/reviews/${encodeURIComponent(runId)}`)).json(); } catch { /* vẫn báo, chỉ thiếu chi tiết */ }
+    try { r = await (await api(`/api/reviews/${encodeURIComponent(runId)}`)).json(); } catch { /* vẫn báo, chỉ thiếu chi tiết */ }
     notify("AI bắt đầu review", r?.mr ? `!${r.mr.iid} ${r.mr.title}\n@${r.mr.authorUsername}` : "Một merge request", `/reviews/${runId}`);
   }
 }
@@ -167,7 +170,7 @@ async function onRunDone(kind, runId) {
   if (kind === "completed" && commented.delete(runId)) return;
   if (watching()) return;
   let r = null;
-  try { r = await (await fetch(`${url}/api/reviews/${encodeURIComponent(runId)}`)).json(); } catch { /* vẫn báo, chỉ thiếu chi tiết */ }
+  try { r = await (await api(`/api/reviews/${encodeURIComponent(runId)}`)).json(); } catch { /* vẫn báo, chỉ thiếu chi tiết */ }
   const mr = r?.mr ? `!${r.mr.iid} ${r.mr.title}` : "Một merge request";
   if (kind === "completed") notify("Review xong", `${mr}${r?.score != null ? ` — ${r.score} điểm${r.grade ? ` (${r.grade})` : ""}` : ""}`, `/reviews/${runId}`);
   else notify("Review thất bại", mr, `/reviews/${runId}`);
@@ -175,7 +178,8 @@ async function onRunDone(kind, runId) {
 async function listenEvents() {
   for (;;) {
     try {
-      const res = await fetch(`${url}/api/events`);
+      const res = await api(`/api/events`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const dec = new TextDecoder();
       let buf = "";
       for await (const chunk of res.body) {
@@ -200,7 +204,7 @@ async function createWindow() {
   win = new BrowserWindow({ width: 1280, height: 820, title: "ASDLC Review", webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(path.dirname(fileURLToPath(import.meta.url)), "preload.cjs") } });
   win.webContents.setWindowOpenHandler(({ url: u }) => { void shell.openExternal(u); return { action: "deny" }; });
   win.on("close", (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
-  await win.loadURL((await waitReady()) ? url : `data:text/plain,Server không khởi động được`);
+  await win.loadURL((await waitReady()) ? `${url}/#token=${apiToken}` : `data:text/plain,Server không khởi động được`);
 }
 
 app.setName("ASDLC Review");

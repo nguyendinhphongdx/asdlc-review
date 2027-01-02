@@ -28,6 +28,8 @@ const EnvSchema = z.object({
 
   /** Khoá mã hoá secret trong DB. Bỏ trống: app tự tạo file `secret.key` trong DATA_DIR (quyền 0600). */
   MRD_SECRET_KEY: z.string().default(""),
+  /** Token truy cập API (≥ 32 ký tự). Bỏ trống: app tự tạo file `api.token` trong DATA_DIR (quyền 0600). */
+  MRD_API_TOKEN: z.string().default(""),
   GITLAB_URL: z.string().default("https://gitlab.com"),
   GITLAB_TOKEN: z.string().default(""),
   GITLAB_WEBHOOK_SECRET: z.string().default(""),
@@ -84,3 +86,11 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env) {
   };
 }
 export type Config = ReturnType<typeof loadConfig>;
+
+/** Secret chỉ app dùng. Không gồm khoá mà CLI của AI tự đọc (vd. OPENAI_API_KEY cho codex). */
+const APP_ONLY_SECRETS = ["MRD_SECRET_KEY", "MRD_API_TOKEN", "GITLAB_TOKEN", "GITLAB_WEBHOOK_SECRET", "GITHUB_TOKEN", "GITHUB_WEBHOOK_SECRET", "GEMINI_API_KEY"];
+
+/** Gỡ secret khỏi môi trường sau khi đã nạp cấu hình: tiến trình con (CLI AI đọc code của MR, có thể chạy shell) thừa hưởng môi trường này. */
+export function dropSecrets(env: NodeJS.ProcessEnv): void {
+  for (const k of APP_ONLY_SECRETS) delete env[k];
+}
