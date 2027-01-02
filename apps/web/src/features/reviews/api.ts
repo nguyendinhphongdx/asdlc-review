@@ -43,3 +43,4 @@ export const mergeMr = (mrId: string, squash?: boolean) => request<{ state: stri
 /** Đánh dấu / đóng MR theo repo + số MR (dùng được cả với MR chưa review lần nào). */
 export const setMrFlag = (repoId: string, iid: number, flagged: boolean) => request<{ ok: boolean }>(`/api/inbox/${repoId}/${iid}/flag`, { method: "PUT", json: { flagged } });
 export const closeMr = (repoId: string, iid: number) => request<{ state: string }>(`/api/inbox/${repoId}/${iid}/close`, { method: "POST", json: {} });
+export const setRoutingWrong = (runId: string, wrong: boolean) => request<{ ok: true }>(`/api/reviews/${runId}/routing-wrong`, { method: "PUT", json: { wrong } });

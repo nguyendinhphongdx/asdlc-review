@@ -31,3 +31,18 @@ export interface RoutingDto {
   policy: { framework: string; version: string };
   headSha: string;
 }
+
+/** App làm gì với kết quả review: chỉ lưu bản nháp trong app, hay đăng luôn lên MR. */
+export const LANE_ACTIONS = ["draft", "comment"] as const;
+export type LaneAction = (typeof LANE_ACTIONS)[number];
+
+/** Kết quả phân luồng của một repo trong một khoảng thời gian, tính trên lượt review mới nhất của mỗi MR. */
+export interface RoutingStatsDto {
+  /** Số MR đã có phân luồng. */
+  total: number;
+  routine: number;
+  /** Đủ điều kiện thường quy nhưng framework chưa bật loại đó. */
+  notEnabled: number;
+  /** Người dùng đánh dấu xếp sai luồng. */
+  wrong: number;
+}

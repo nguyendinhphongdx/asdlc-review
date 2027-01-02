@@ -216,7 +216,7 @@ function OverviewTab({ r, frameworkName, askResult, onAsk, onOpenFile, onSelectN
       )}
       <MrDescription d={r.mrDescription} />
       <OverviewCard settled={askResult} runId={r.id} sections={r.overview ?? []} blocks={r.blocks ?? []} onAsk={onAsk} onOpenFile={onOpenFile} onSelectNode={onSelectNode} />
-      <RoutingCard routing={r.routing} />
+      <RoutingCard runId={r.id} routing={r.routing} wrong={r.routingWrong} />
       <AreaReport report={r.areaReport} onOpenFile={onOpenFile} />
       {r.omittedFiles.length > 0 && (
         <section role="status" className="flex gap-3 rounded-xl border border-warning bg-warning-bg px-5 py-4 text-warning-fg">

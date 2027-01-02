@@ -79,6 +79,8 @@ export interface FindingDto {
 
 export interface RunDetailDto extends RunSummaryDto {
   mr: MrDto;
+  /** Người dùng đánh dấu lượt này bị xếp sai luồng. */
+  routingWrong: boolean;
   frameworkId: string | null;
   frameworkVersion: string | null;
   baseSha: string | null;
@@ -154,7 +156,9 @@ export interface RepoDto {
   /** Nhánh đích (phân tách dấu phẩy, hỗ trợ *) mà repo tự review; null = mọi nhánh. */
   targetBranches: string | null;
   /** null = theo framework. */
-  publishComments: boolean | null;
+  /** Cách xử lý từng luồng; null = theo framework. */
+  routineAction: import("./routing.js").LaneAction | null;
+  humanAction: import("./routing.js").LaneAction | null;
   /** Tự merge MR đã đạt khi CI xanh và không còn gì chờ người. */
   autoMerge: boolean;
   diffBudgetChars: number | null;

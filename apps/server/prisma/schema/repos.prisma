@@ -12,7 +12,9 @@ model Repository {
   autoReview    Boolean   @default(true)
   skipDrafts      Boolean?  // null = theo cài đặt chung
   targetBranches  String?   // danh sách nhánh đích (phân tách dấu phẩy, hỗ trợ *): chỉ tự review MR nhắm vào các nhánh này; null = mọi nhánh
-  publishComments Boolean?  // null = theo framework
+  routineAction   String?   // draft | comment: MR thường quy; null = theo framework
+  humanAction     String?   // draft | comment: MR cần người; null = theo framework
+  publishComments Boolean?  // CŨ, chỉ đọc để chuyển sang hai cột trên (xem modules/repos/domain/actions.ts); bỏ ở phiên bản sau
   autoMerge       Boolean   @default(false) // tự merge MR đã đạt và đủ điều kiện
   diffBudgetChars Int?      // null = theo cài đặt chung
   lastPolledAt  DateTime?

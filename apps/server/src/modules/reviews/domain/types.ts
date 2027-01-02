@@ -156,6 +156,8 @@ export interface RunListItem extends RunSummary {
 
 export interface RunDetail extends RunSummary {
   mr: MrDto;
+  /** Người dùng đánh dấu lượt này bị xếp sai luồng. */
+  routingWrong: boolean;
   frameworkId: string | null;
   frameworkVersion: string | null;
   baseSha: string | null;

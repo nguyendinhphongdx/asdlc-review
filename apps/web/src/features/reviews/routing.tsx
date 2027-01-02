@@ -1,8 +1,11 @@
 import type { RoutingDto, RoutingReasonDto } from "@mrd/contracts";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Route } from "lucide-react";
 import { Tip } from "@/kernel/tip";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { setRoutingWrong } from "./api.js";
 
 const CHANGE = { docs: "chỉ sửa tài liệu", tests: "chỉ thêm test", "small-code": "code nhỏ, giữ nguyên hành vi", other: "" } as const;
 export const LANE_LABEL = { routine: "Thường quy", human: "Cần người" } as const;
@@ -28,8 +31,10 @@ function Reasons({ title, items }: { title: string; items: RoutingReasonDto[] })
   );
 }
 
-/** Vì sao MR này cần người hay không. Hiện mới để quan sát: chưa kích hoạt hành động nào. */
-export function RoutingCard({ routing }: { routing: RoutingDto | null }) {
+/** Vì sao MR này cần người hay không. Luồng quyết định app tự comment hay chỉ lưu nháp (cài ở từng repo). */
+export function RoutingCard({ runId, routing, wrong }: { runId: string; routing: RoutingDto | null; wrong: boolean }) {
+  const qc = useQueryClient();
+  const mark = useMutation({ mutationFn: (v: boolean) => setRoutingWrong(runId, v), onSuccess: () => qc.invalidateQueries({ queryKey: ["run", runId] }) });
   if (!routing) return null;
   const routine = routing.lane === "routine";
   return (
@@ -39,12 +44,13 @@ export function RoutingCard({ routing }: { routing: RoutingDto | null }) {
         <CardTitle>Luồng xử lý</CardTitle>
         <LaneBadge routing={routing} />
         {!routine && routing.eligible && <Badge variant="info">Đủ điều kiện thường quy</Badge>}
+        <Button variant="ghost" size="sm" className="ml-auto" aria-pressed={wrong} disabled={mark.isPending} onClick={() => mark.mutate(!wrong)}>{wrong ? "Đã đánh dấu xếp sai" : "Xếp sai luồng?"}</Button>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {routine && <p className="text-sm">MR {CHANGE[routing.change]}, không chạm vùng nhạy cảm nên không bắt buộc có người review.</p>}
         {routing.reasons.length > 0 && <Reasons title="Vì sao cần người" items={routing.reasons} />}
         {routing.blocking.length > 0 ? <Reasons title="Chưa đạt vì" items={routing.blocking} /> : <p className="text-[13px] text-success-fg">Không còn vấn đề nào từ mức major trở lên.</p>}
-        <p className="text-xs text-muted-foreground">Nhãn này mới để quan sát, chưa làm thay đổi việc tự comment hay tự merge. Luật: framework {routing.policy.framework} v{routing.policy.version}.</p>
+        <p className="text-xs text-muted-foreground">Luồng quyết định app tự comment hay chỉ lưu nháp, chưa ảnh hưởng tới tự merge. Luật: framework {routing.policy.framework} v{routing.policy.version}.</p>
       </CardContent>
     </Card>
   );

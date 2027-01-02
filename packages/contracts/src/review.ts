@@ -112,6 +112,8 @@ export interface MrSummaryDto {
 
 /** Dữ liệu publisher cần để dựng comment. */
 export interface ReviewReport {
+  /** Lý do MR cần người review; bỏ trống khi thường quy. */
+  needsHuman?: string[];
   mr: MrSummaryDto;
   score: ScoreResult;
   summary: string;

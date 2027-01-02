@@ -1,4 +1,4 @@
-import type { OverviewBlock, UsageEntryDto } from "@mrd/contracts";
+import type { OverviewBlock, RoutingStatsDto, UsageEntryDto } from "@mrd/contracts";
 import type { Clock } from "../../kernel/clock.js";
 import { systemClock } from "../../kernel/clock.js";
 import type { Db } from "../../kernel/db.js";
@@ -6,6 +6,7 @@ import { ModuleError } from "../../kernel/errors.js";
 import type { EventBus } from "../../kernel/event-bus.js";
 import type { MrDto, MrFact, MrSnapshot, RunDetail, RunFilter, RunListItem, RunResult, RunSummary, StartRunInput, RuleStats, UsageRunRow, UsageEntryInput, UsageTaskRow, CommentPostInput, CommentPostRecord } from "./domain/types.js";
 import { ReviewRepository } from "./infra/repository.js";
+import { RoutingStore } from "./infra/routing-store.js";
 
 export interface ReviewsDeps {
   db: Db;
@@ -51,6 +52,10 @@ export interface ReviewsApi {
   setCommentUrl(runId: string, url: string | null): Promise<void>;
   /** Người review xác nhận (hoặc bỏ xác nhận) đã xem kết quả của một lần review thành công. */
   setHumanReviewed(runId: string, reviewed: boolean): Promise<void>;
+  /** Đánh dấu / bỏ đánh dấu lượt review bị xếp sai luồng (dữ liệu để chỉnh luật). */
+  setRoutingWrong(runId: string, wrong: boolean): Promise<void>;
+  /** Phân luồng của repo từ `from`, tính trên lượt thành công mới nhất của mỗi MR. */
+  routingStats(repositoryId: string, from: Date): Promise<RoutingStatsDto>;
   /** Ghi một lần đăng comment (hoặc đăng lỗi) và phát sự kiện. Không ném lỗi: ghi nhật ký không được làm hỏng việc đăng. */
   recordComment(input: CommentPostInput): Promise<void>;
   /** Comment đã đăng, mới nhất trước. */
@@ -80,6 +85,7 @@ export interface ReviewsApi {
 
 export function createReviewsModule(deps: ReviewsDeps): ReviewsApi {
   const repo = new ReviewRepository(deps.db);
+  const routing = new RoutingStore(deps.db);
   const clock = deps.clock ?? systemClock;
   return {
     upsertMr: (s) => repo.upsertMr(s),
@@ -144,6 +150,13 @@ export function createReviewsModule(deps: ReviewsDeps): ReviewsApi {
     },
     setCommentUrl: (id, url) => repo.setCommentUrl(id, url),
     setHumanReviewed: (id, reviewed) => repo.setHumanReviewed(id, reviewed ? (deps.clock ?? systemClock).now() : null),
+    async setRoutingWrong(id, wrong) {
+      if (!(await routing.setWrong(id, wrong))) throw new ModuleError("reviews", "not_found", "Lượt review này không có phân luồng");
+    },
+    async routingStats(repositoryId, from) {
+      const rows = (await routing.rows(repositoryId, from)).flatMap((r) => (r.routing ? [{ ...r.routing, wrong: r.wrong }] : []));
+      return { total: rows.length, routine: rows.filter((r) => r.lane === "routine").length, notEnabled: rows.filter((r) => r.eligible && r.lane === "human").length, wrong: rows.filter((r) => r.wrong).length };
+    },
     setCommentDraft: (id, text) => repo.setCommentDraft(id, text),
     async recordComment(input) {
       const id = await repo.addComment(input).catch(() => null);

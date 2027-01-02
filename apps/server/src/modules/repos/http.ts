@@ -1,8 +1,10 @@
 import type { FastifyInstance } from "fastify";
+import { LANE_ACTIONS } from "@mrd/contracts";
 import { z } from "zod";
 import type { ReposApi } from "./api.js";
 
-const Patch = z.object({ frameworkId: z.string().nullish(), provider: z.string().min(1).max(60).nullish(), model: z.string().max(120).nullish(), enabled: z.boolean().optional(), autoReview: z.boolean().optional(), skipDrafts: z.boolean().nullish(), targetBranches: z.string().max(300).nullish(), publishComments: z.boolean().nullish(), autoMerge: z.boolean().optional(), diffBudgetChars: z.number().int().min(10_000).max(1_000_000).nullish() });
+const Action = z.enum(LANE_ACTIONS);
+const Patch = z.object({ frameworkId: z.string().nullish(), provider: z.string().min(1).max(60).nullish(), model: z.string().max(120).nullish(), enabled: z.boolean().optional(), autoReview: z.boolean().optional(), skipDrafts: z.boolean().nullish(), targetBranches: z.string().max(300).nullish(), routineAction: Action.nullish(), humanAction: Action.nullish(), autoMerge: z.boolean().optional(), diffBudgetChars: z.number().int().min(10_000).max(1_000_000).nullish() });
 
 export function registerReposRoutes(app: FastifyInstance, api: ReposApi) {
   app.get("/api/repos", async () => {

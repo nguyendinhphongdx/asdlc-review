@@ -1,9 +1,9 @@
-import type { ConfigPreviewDto, DiscoverProjectDto, ConnectionStatusDto, FrameworkInfoDto, HarnessReportDto, RepoCheckDto, RepoDto, RepoWebhookDto, SettingsDto, WebhookSecretDto } from "@mrd/contracts";
+import type { RoutingStatsDto, ConfigPreviewDto, DiscoverProjectDto, ConnectionStatusDto, FrameworkInfoDto, HarnessReportDto, RepoCheckDto, RepoDto, RepoWebhookDto, SettingsDto, WebhookSecretDto } from "@mrd/contracts";
 import { qs, request } from "../../kernel/http.js";
 export const listRepos = () => request<RepoDto[]>("/api/repos");
 export const registerRepo = (url: string) => request<RepoDto>("/api/repos", { method: "POST", json: { url } });
 export const checkRepo = (url: string) => request<RepoCheckDto>("/api/repos/check", { method: "POST", json: { url } });
-export const patchRepo = (id: string, p: Partial<Pick<RepoDto, "enabled" | "autoReview" | "frameworkId" | "provider" | "model" | "skipDrafts" | "targetBranches" | "publishComments" | "autoMerge" | "diffBudgetChars">>) => request<RepoDto>(`/api/repos/${id}`, { method: "PATCH", json: p });
+export const patchRepo = (id: string, p: Partial<Pick<RepoDto, "enabled" | "autoReview" | "frameworkId" | "provider" | "model" | "skipDrafts" | "targetBranches" | "routineAction" | "humanAction" | "autoMerge" | "diffBudgetChars">>) => request<RepoDto>(`/api/repos/${id}`, { method: "PATCH", json: p });
 export const removeRepo = (id: string) => request<void>(`/api/repos/${id}`, { method: "DELETE" });
 export const getRepoWebhook = (id: string) => request<RepoWebhookDto>(`/api/repos/${id}/webhook`);
 export const createRepoWebhook = (id: string) => request<void>(`/api/repos/${id}/webhook/create`, { method: "POST", json: {} });
@@ -23,3 +23,4 @@ export const updateMemory = (id: string, b: { text?: string; kind?: import("@mrd
 export const approveMemory = (id: string) => request<unknown>(`/api/lessons/${id}/approve`, { method: "POST", json: {} });
 export const rejectMemory = (id: string) => request<unknown>(`/api/lessons/${id}/reject`, { method: "POST", json: {} });
 export const deleteMemory = (id: string) => request<void>(`/api/lessons/${id}`, { method: "DELETE" });
+export const getRoutingStats = (id: string) => request<RoutingStatsDto>(`/api/repos/${id}/routing-stats?days=30`);

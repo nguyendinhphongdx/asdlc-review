@@ -1,3 +1,5 @@
+import type { LaneAction } from "@mrd/contracts";
+
 export interface RepoDto {
   id: string;
   platform: string;
@@ -11,7 +13,9 @@ export interface RepoDto {
   autoReview: boolean;
   skipDrafts: boolean | null;
   targetBranches: string | null;
-  publishComments: boolean | null;
+  /** Cách xử lý từng luồng; null = theo framework. */
+  routineAction: LaneAction | null;
+  humanAction: LaneAction | null;
   autoMerge: boolean;
   diffBudgetChars: number | null;
   lastPolledAt: Date | null;
@@ -30,7 +34,8 @@ export interface RepoPatch {
   autoReview?: boolean;
   skipDrafts?: boolean | null;
   targetBranches?: string | null;
-  publishComments?: boolean | null;
+  routineAction?: LaneAction | null;
+  humanAction?: LaneAction | null;
   autoMerge?: boolean;
   diffBudgetChars?: number | null;
 }

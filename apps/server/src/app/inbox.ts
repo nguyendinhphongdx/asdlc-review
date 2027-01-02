@@ -137,7 +137,7 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
     const earlier = mrId ? (await m.reviews.listRuns({ mrId, status: "succeeded", limit: 1 })).items[0] : undefined;
     const steps = stepsOf(run, true);
     const live = run && run.status !== "skipped" ? run : null;
-    const reason = live && live.status !== "succeeded" ? triage({ run: { ...live, passed: false }, reviewedBefore: false, willAutoReview: false, skipped: null }).reason
+    const reason = live && live.status !== "succeeded" ? triage({ run: { ...live, passed: false, needsHuman: false }, reviewedBefore: false, willAutoReview: false, skipped: null }).reason
       : !steps.ai ? (earlier ? "Merge với commit mới chưa review" : "Merge khi chưa review lần nào")
       : steps.human || steps.comment ? "Đã merge" : "Đã merge, bạn chưa xem";
     const status = !live ? "pending" : live.status === "succeeded" ? "reviewed" : live.status === "running" ? "running" : live.status === "queued" ? "queued" : "failed";
@@ -192,7 +192,7 @@ export function createInbox(m: Modules, requestReview: RequestReview, log: Logge
             : repo.targetBranches && !matchesBranch(repo.targetBranches, mr.targetBranch) ? "Nhánh đích ngoài phạm vi review" : null;
           const live = run && run.status !== "skipped" ? run : null;
           const outcome = live?.status === "succeeded" ? await outcomeOf(rec!.id, mr.headSha) : { severe: 0, passed: false };
-          const t = triage({ run: live && { ...live, passed: outcome.passed }, reviewedBefore, willAutoReview: autoPolling && repo.autoReview, skipped });
+          const t = triage({ run: live && { ...live, passed: outcome.passed, needsHuman: live.routing?.lane === "human" }, reviewedBefore, willAutoReview: autoPolling && repo.autoReview, skipped });
           const merge = outcome.passed ? mergeWaiting?.(repoId, mr.iid) : undefined;
           if (merge) t.reason = `${t.reason} · tự merge đợi: ${merge}`;
           const wait = waiting.get(`${repoId}:${mr.iid}`);

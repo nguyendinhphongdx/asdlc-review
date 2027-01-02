@@ -60,7 +60,7 @@ AI không giữ phiên giữa các lần review. "Trí nhớ" đến từ ba t�
 Mỗi framework có mục `publish`: `comments` (tự đăng comment tổng + inline lên MR), `inlineMinSeverity`, `maxInline`. **Mặc định tắt** ở mọi bản dựng sẵn: review chỉ chấm điểm và hiện trên dashboard. Muốn bật, tạo bản chỉnh sửa (fork) rồi bật ở Framework → Chỉnh sửa → "Đăng comment lên MR". `.asdlc.yml` của repo không bật được mục này.
 
 ## Phân luồng MR (`routing`)
-Quyết định MR nào thường quy, MR nào cần người. Hiện chỉ gắn nhãn để quan sát; thiết kế và danh sách vùng nhạy cảm có sẵn ở [PLAN-MR-ROUTING.md](PLAN-MR-ROUTING.md).
+Quyết định MR nào thường quy, MR nào cần người. Mỗi repo chọn cách xử lý từng luồng (lưu nháp hoặc tự comment); chưa ảnh hưởng tự merge. Thiết kế và danh sách vùng nhạy cảm có sẵn ở [PLAN-MR-ROUTING.md](PLAN-MR-ROUTING.md).
 ```yaml
 routing:
   routine: { docs: true, tests: true, smallCode: false }   # loại được phép không qua người

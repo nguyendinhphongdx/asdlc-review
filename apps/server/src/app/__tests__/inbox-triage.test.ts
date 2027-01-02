@@ -4,7 +4,7 @@ import { triage, type TriageInput } from "../inbox-triage.js";
 import { isPassed, staysQuiet } from "../pass.js";
 
 const base: TriageInput = { run: null, reviewedBefore: false, willAutoReview: false, skipped: null };
-const run = (status: string, passed = false, commentUrl: string | null = null, humanReviewedAt: Date | null = null) => ({ ...base, run: { status, passed, commentUrl, humanReviewedAt } });
+const run = (status: string, passed = false, commentUrl: string | null = null, humanReviewedAt: Date | null = null) => ({ ...base, run: { status, passed, commentUrl, humanReviewedAt, needsHuman: false } });
 const where = (i: TriageInput) => triage(i).bucket;
 
 describe("triage MR", () => {
@@ -13,6 +13,10 @@ describe("triage MR", () => {
     assert.equal(where(run("succeeded", false, null, new Date())), "seen");
     assert.equal(where(run("succeeded", false, "u", new Date())), "commented");
     assert.match(triage(run("succeeded", true, "u")).reason, /chờ merge/);
+  });
+  it("MR cần người: app tự comment rồi vẫn chờ bạn, cho tới khi bạn xác nhận đã xem", () => {
+    const human = (seen: Date | null) => ({ ...base, run: { status: "succeeded", passed: true, commentUrl: "u", humanReviewedAt: seen, needsHuman: true } });
+    assert.deepEqual([where(human(null)), where(human(new Date()))], ["you", "commented"]);
   });
   it("chưa xem, lỗi, bị dừng → cần bạn", () => {
     for (const i of [run("succeeded", true), run("failed"), run("cancelled")]) assert.equal(where(i), "you");

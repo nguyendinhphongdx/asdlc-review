@@ -1,6 +1,6 @@
 # Thiết kế: phân luồng MR (MR nào không cần người)
 
-Trạng thái: **đã duyệt**, bước 0 và 1 đã làm (xem [Tiến độ](#tiến-độ)). Cài đặt tự merge hiện tại vẫn chạy theo luật cũ đã siết; nhãn luồng mới chỉ để quan sát.
+Trạng thái: **đã duyệt**, bước 0, 1, 2 đã làm (xem [Tiến độ](#tiến-độ)). Luồng quyết định việc tự comment; tự merge vẫn chạy theo luật cũ đã siết.
 
 ## 1. Mục tiêu
 
@@ -229,7 +229,11 @@ Cả ba đề xuất dưới đây đã được duyệt.
 - Chưa có trường `action`: nó chỉ có nghĩa khi có hành động (bước 2).
 - Thêm `eligible`: đủ điều kiện thường quy kể cả khi framework chưa bật loại đó, để đếm được code nhỏ trong lúc `smallCode` còn tắt.
 - Chưa sửa được mục `routing` trên giao diện framework; hiện mọi framework dùng mặc định, repo thêm vùng nhạy cảm qua `.asdlc.yml`.
-- Nút "Xếp sai luồng" chuyển sang bước 2.
+
+**Bước 2, xong.** Hai ô "MR thường quy" và "MR cần người" ở cài đặt repo (chỉ lưu nháp / tự comment / theo framework) thay cho "Đăng comment lên MR"; giá trị cũ tự chuyển sang. Comment ghi lý do cần người. Nút "Xếp sai luồng?" và số liệu 30 ngày ở cài đặt repo. Khác với bản thiết kế:
+
+- Không thêm nhóm "Tự xử lý" ở danh sách MR: nhóm "Đã comment" đã đúng vai trò đó. Thay vào đó sửa chỗ sai: MR cần người mà app đã tự comment thì vẫn nằm ở "Chờ bạn" cho tới khi bạn xác nhận đã xem.
+- "Tự động merge" vẫn là ô riêng theo luật cũ đã siết. Bước 3 gộp nó vào ô "MR thường quy".
 
 Golden set thêm nhãn `lane`, 8 case, chỉ số rò rỉ và độ phủ. Khi giả lập AI bị lừa hoàn toàn (không báo lỗi, luôn nói hành vi giữ nguyên), các MR chạm vùng nhạy cảm và MR làm yếu test vẫn không lọt. MR code nhỏ ngoài các vùng đó thì lọt được nếu AI bị lừa: đây là lý do `smallCode` tắt mặc định.
 

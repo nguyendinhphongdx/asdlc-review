@@ -10,12 +10,13 @@ import { answerPending } from "./thread-replies.js";
 import { canBuildOn, carryOverFindings, incrementalSummary, mergeChecks } from "./incremental.js";
 import { routingFacts } from "./routing-facts.js";
 import { reviewByAreas, type AreaFlowResult } from "./review-areas.js";
-import { viewFor, type AreaReportDto, type Finding, type ReviewJobData, type ReviewReport } from "@mrd/contracts";
+import type { AreaReportDto, Finding, ReviewJobData, ReviewReport } from "@mrd/contracts";
 import { ModuleError } from "../../kernel/errors.js";
 import type { ProgressHub } from "../progress.js";
 import type { RunControl } from "./run-control.js";
 import type { Logger } from "../../kernel/logger.js";
 import type { Modules, AppSettings } from "../modules.js";
+import { diagramNote } from "./diagram-note.js";
 import { resolveAi, toSnapshot } from "./mappers.js";
 const RETRYABLE = new Set(["upstream_error", "timeout", "internal"]);
 /**
@@ -210,7 +211,11 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       // Tác giả đã phản hồi trong luồng: đọc, đối chiếu code và soạn câu trả lời. Đã đạt ngưỡng thì dừng, không đôi co thêm.
       if ((job.trigger === "poll" || job.trigger === "webhook") && repo.autoReview && (await headMoved(m, mr))) control?.abort(runId, SUPERSEDED);
       signal?.throwIfAborted(); // dừng ở đây thì không đăng kết quả của commit cũ
-      const publishComments = repo.publishComments ?? fw.rubric.publish.comments;
+      const numstat = ws.numstat, parsed = m.analysis.parseDiff(ws.diff);
+      const route = () => m.routing.decide(routingFacts({ mr, numstat, diff: parsed, harness, split: decision.split, areas, behavior: ai.review.behavior ?? null, previous: inc ? (previous?.routing ?? null) : undefined, findings, unreviewed: notReviewed, repoConfigError: fw.repoConfigError }), fw.rubric.routing, fw.rubric);
+      // Luồng không phụ thuộc finding nên biết trước khi trả lời comment; kết quả đạt/chưa tính lại sau đó.
+      const { lane } = route(), action = (lane === "routine" ? repo.routineAction : repo.humanAction) ?? (fw.rubric.publish.comments ? "comment" : "draft");
+      const publishComments = action === "comment";
       const answered = await answerPending({
         m, pending: publishComments ? pending : [], findings, rubric: fw.rubric, changedLines: analysis.changedLines, signal, emit: (level, msg) => emit("review", level, msg),
         request: { provider, model, workdir: dir, maxBudgetUsd: settings.maxBudgetUsd, language: fw.rubric.language, mr: { title: mr.title }, onActivity: (a) => emit("review", a.kind, `[trả lời] ${a.message}`) },
@@ -221,7 +226,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         ai.usage = { ...ai.usage, costUsd: (ai.usage.costUsd ?? 0) + (answered.usage.costUsd ?? 0) };
       }
       const score = await stage("score", () => m.scoring.score({ rubric: fw.rubric, findings, changedLines: analysis.changedLines }));
-      const routing = m.routing.decide(routingFacts({ mr, numstat: ws.numstat, diff: m.analysis.parseDiff(ws.diff), harness, split: decision.split, areas, behavior: ai.review.behavior ?? null, previous: inc ? (previous?.routing ?? null) : undefined, findings, unreviewed: notReviewed, repoConfigError: fw.repoConfigError }), fw.rubric.routing, fw.rubric);
+      const routing = route();
       emit("score", "info", `Phân luồng: ${routing.lane === "routine" ? "thường quy" : `cần người (${routing.reasons.map((r) => r.text).join("; ")})`}`);
       const passScore = await m.settings.get("passScore"), passed = isPassed(score.total, blockerCount(findings), passScore);
       const quiet = staysQuiet({ trigger: job.trigger, passed, previousPassed: !!previous && isPassed(previous.score, blockerCount(previous.findings), passScore), previousCommentUrl: previous?.commentUrl });
@@ -232,11 +237,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
       const mrKind = ai.mrKind ?? (inc ? previous?.mrKind : null) ?? hintKind;
       if (ai.mrKindChanged) emit("review", "info", `Loại MR: ${hintKind} → AI đổi thành ${mrKind}${ai.mrKindReason ? ` (${ai.mrKindReason})` : ""}`);
       else emit("review", "info", `Loại MR: ${mrKind}${kindLocked ? " (cố định theo file)" : " (AI đồng ý)"}`);
-      if (mrKind) {
-        const want = viewFor(mrKind, fw.rubric.overview?.views);
-        if (!want.required.length && !want.optional.length) emit("review", "info", `Sơ đồ: loại ${mrKind} không cần vẽ sơ đồ`);
-        else emit("review", ai.blocks.length ? "info" : "warn", `Sơ đồ: AI trả ${ai.blocksRaw ?? 0} khối, giữ ${ai.blocks.length}${ai.blocks.length ? "" : (ai.blocksRaw ? " (bị loại: sai loại, rỗng hoặc trùng tiêu đề)" : " (AI không trả khối nào; cần: " + (want.required.join(", ") || want.optional.join(", ")) + ")")}`);
-      }
+      if (mrKind) { const n = diagramNote(mrKind, fw.rubric.overview?.views, ai.blocksRaw ?? 0, ai.blocks.length); emit("review", n.level, n.message); }
       emit("review", "info", `AI trả ${ai.review.findings.length} finding, ${ai.review.checks.length} mục checklist${ai.usage.costUsd != null ? `, chi phí $${ai.usage.costUsd.toFixed(2)}` : ""}`);
       const checked = inc && previous ? mergeChecks(previous.ruleChecks, ai.review.checks) : ai.review.checks;
       const ruleChecks = [...m.scoring.checklist(fw.rubric, checked, findings), ...repoRuleChecks(repoRules.rules, checked, findings)];
@@ -250,7 +251,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         stats: { ...stats, durationSec: Math.round((Date.now() - started) / 1000) },
         harnessFiles: [...new Set([...ai.review.harnessUsed, ...opened])], // không có thì để trống, không nhận vơ cả kho
         frameworkLabel: `${fw.rubric.name} v${fw.rubric.version}`, provider, dashboardUrl: `${cfg.publicUrl}/reviews/${runId}`, language: fw.rubric.language,
-        omittedFiles: notReviewed,
+        omittedFiles: notReviewed, needsHuman: routing.reasons.filter((r) => r.code !== "not-enabled").map((r) => r.text),
       };
       emit("score", "info", `Điểm ${score.total} · hạng ${score.grade} · ${score.verdict}${score.gates.length ? ` · cổng: ${score.gates.map((g) => g.id).join(", ")}` : ""}`);
       let commentUrl = quiet ? previous!.commentUrl! : undefined; // đăng lỗi thì MR vẫn mang comment cũ
@@ -265,7 +266,7 @@ export function createReviewMergeRequest(m: Modules, cfg: AppSettings, log: Logg
         await m.reviews.recordComment({ mrId: rec.id, runId, source: "auto", url: commentUrl, inlineCount, excerpt: summary, error: publishError });
       }
       if (publishComments && quiet) emit("publish", "info", "MR đã đạt và vẫn đạt: chỉ cập nhật comment tổng hợp, không thêm comment mới");
-      else if (!publishComments) emit("publish", "info", "Không tự đăng comment lên MR (đã tắt ở repo hoặc framework); sửa bản nháp bên dưới rồi bấm Đăng nếu muốn");
+      else if (!publishComments) emit("publish", "info", `Không tự đăng comment lên MR (${lane === "routine" ? "MR thường quy" : "MR cần người"}: repo hoặc framework chọn chỉ lưu nháp); sửa bản nháp bên dưới rồi bấm Đăng nếu muốn`);
       emit("publish", "done", "Hoàn tất review");
       await m.reviews.completeRun(runId, {
         activity: hub?.backlog(runId),

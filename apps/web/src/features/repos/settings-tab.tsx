@@ -1,12 +1,12 @@
-import type { RepoDto } from "@mrd/contracts";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { LaneAction, RepoDto } from "@mrd/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ModelInput } from "../../kernel/model-input.js";
 import { useGlobalReviewProvider, useProviders } from "../../kernel/providers.js";
 import { ErrorBox } from "../../kernel/page.js";
-import { patchRepo } from "./api.js";
+import { getRoutingStats, patchRepo } from "./api.js";
 
 type Patch = Parameters<typeof patchRepo>[1];
 
@@ -30,9 +30,16 @@ export function RepoSettings({ repo }: { repo: RepoDto }) {
   const save = useMutation({ mutationFn: (p: Patch) => patchRepo(repo.id, p), onSuccess: () => qc.invalidateQueries({ queryKey: ["repos"] }) });
   const providers = useProviders().data ?? [];
   const defaultProvider = useGlobalReviewProvider().data ?? "";
+  const stats = useQuery({ queryKey: ["routing-stats", repo.id], queryFn: () => getRoutingStats(repo.id) }).data;
+  const statsText = stats?.total ? ` 30 ngày qua: ${stats.routine}/${stats.total} MR${stats.notEnabled ? `, thêm ${stats.notEnabled} MR đủ điều kiện nhưng framework chưa bật` : ""}${stats.wrong ? `, ${stats.wrong} MR bị đánh dấu xếp sai` : ""}.` : "";
   const [branches, setBranches] = useState(repo.targetBranches ?? "");
   const [budget, setBudget] = useState(repo.diffBudgetChars?.toString() ?? "");
   const check = (label: string, checked: boolean, on: (v: boolean) => void) => <input aria-label={label} type="checkbox" className="size-4 accent-[var(--primary)]" checked={checked} onChange={(e) => on(e.target.checked)} />;
+  const action = (label: string, key: "routineAction" | "humanAction") => (
+    <select aria-label={label} className={SELECT} value={repo[key] ?? "default"} onChange={(e) => save.mutate({ [key]: e.target.value === "default" ? null : (e.target.value as LaneAction) })}>
+      <option value="default">Theo framework</option><option value="draft">Chỉ lưu nháp trong app</option><option value="comment">Tự comment lên MR</option>
+    </select>
+  );
   return (
     <div className="flex flex-col gap-3">
       {save.error && <ErrorBox error={save.error} />}
@@ -47,11 +54,8 @@ export function RepoSettings({ repo }: { repo: RepoDto }) {
             <option value="default">Theo cài đặt chung</option><option value="yes">Có, bỏ qua draft</option><option value="no">Không, review cả draft</option>
           </select>
         </Row>
-        <Row label="Đăng comment lên MR" hint="Có đăng comment tổng hợp và inline lên GitLab sau mỗi lần review hay chỉ lưu kết quả trên dashboard.">
-          <select aria-label="Đăng comment lên MR" className={SELECT} value={tri(repo.publishComments)} onChange={(e) => save.mutate({ publishComments: untri(e.target.value) })}>
-            <option value="default">Theo framework</option><option value="yes">Luôn đăng</option><option value="no">Không đăng</option>
-          </select>
-        </Row>
+        <Row label="MR thường quy" hint={`Chỉ sửa tài liệu, chỉ thêm test hoặc loại framework cho phép; không chạm vùng nhạy cảm.${statsText}`}>{action("MR thường quy", "routineAction")}</Row>
+        <Row label="MR cần người" hint="Mọi MR còn lại: schema, API, bảo mật, tiền, CI, thiết kế… Dù tự comment, MR vẫn nằm ở “Chờ bạn” cho tới khi bạn xác nhận đã xem.">{action("MR cần người", "humanAction")}</Row>
         <Row label="Tự động merge" hint="Merge MR đã đạt khi: review đúng commit mới nhất, không còn lỗi từ major trở lên, không sót file, có pipeline và đã xanh, đủ phê duyệt và không còn comment chờ. MR đánh dấu quan trọng thì luôn để bạn merge. AI có thể bỏ sót lỗi, nên chỉ bật cho repo bạn chấp nhận merge không qua người đọc.">
           {check("Tự động merge", repo.autoMerge, (v) => { if (!v || window.confirm(`Bật tự merge cho ${repo.fullPath}? App sẽ merge MR đạt mà không hỏi lại, kể cả MR đang mở đã đạt từ trước.`)) save.mutate({ autoMerge: v }); })}
         </Row>

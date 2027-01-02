@@ -203,6 +203,24 @@ describe("workflow review end-to-end (git thật, DB thật, AI giả)", () => {
     }
   });
 
+  it("cách xử lý theo luồng: repo chọn lưu nháp cho MR cần người thì không đăng comment, và đánh dấu được xếp sai", async () => {
+    const repo = (await c.modules.repos.list())[0]!;
+    const before = notes.length;
+    await c.modules.repos.update(repo.id, { humanAction: "draft", routineAction: "comment" });
+    try {
+      const res = await c.workflows.requestReview({ ...input, force: true });
+      assert.ok("runId" in res && res.runId);
+      for (let i = 0; i < 100 && ["queued", "running"].includes((await c.modules.reviews.getRun(res.runId)).status); i++) await wait(100);
+      const d = await c.modules.reviews.getRun(res.runId);
+      assert.deepEqual([d.status, d.routing?.lane, notes.length, d.commentUrl], ["succeeded", "human", before, null]);
+      assert.match(d.commentDraft ?? "", /cần người review trước khi merge: .*không có test/);
+      await c.modules.reviews.setRoutingWrong(res.runId, true);
+      assert.deepEqual(await c.modules.reviews.routingStats(repo.id, new Date(0)), { total: 1, routine: 0, notEnabled: 0, wrong: 1 });
+    } finally {
+      await c.modules.repos.update(repo.id, { humanAction: null, routineAction: null });
+    }
+  });
+
   it("tác giả được tạo thành viên và lên leaderboard", async () => {
     const members = await c.modules.identity.list();
     assert.equal(members.length, 1);
@@ -212,7 +230,7 @@ describe("workflow review end-to-end (git thật, DB thật, AI giả)", () => {
     assert.equal(lb[0]!.name, "Dev An");
     assert.equal(lb[0]!.secretLeaks, 1);
     assert.equal(lb[0]!.mrCount, 1);
-    assert.equal(lb[0]!.avgReviewRounds, 3);
+    assert.equal(lb[0]!.avgReviewRounds, 4);
   });
 
   it("chat command", async () => {

@@ -6,6 +6,8 @@ export interface Dict {
   minor: (n: number) => string; questions: string; unsure: string; suggest: string; strengths: string; pushback: string; signature: string;
   partial: (n: number) => string;
   reviewed: (sha: string) => string;
+  /** Lý do chỉ có bản tiếng Việt nên bản tiếng Anh không kèm. */
+  needsHuman: (reasons: string[]) => string;
 }
 
 const vi: Dict = {
@@ -17,6 +19,7 @@ const vi: Dict = {
   pushback: "Chỗ nào mình đọc sai ngữ cảnh, hoặc bạn có lý do để làm khác, cứ trả lời ngay dưới đây kèm lý do. Mình sẵn sàng rút góp ý đó.", signature: "AI reviewer",
   partial: (n) => `Diff lớn quá nên mình chưa đọc ${n} file`,
   reviewed: (sha) => `Đã review đến commit \`${sha}\`.`,
+  needsHuman: (reasons) => `MR này cần người review trước khi merge: ${reasons.join("; ")}.`,
 };
 const en: Dict = {
   verdict: { approve: "✅ Approved", comment: "💬 Comments", request_changes: "❌ Changes requested" },
@@ -27,5 +30,6 @@ const en: Dict = {
   pushback: "If I misread the context, or you have a reason to do it differently, reply below and say why. I am happy to withdraw the point.", signature: "AI reviewer",
   partial: (n) => `The diff was too large, so I did not read ${n} file(s)`,
   reviewed: (sha) => `Reviewed up to commit \`${sha}\`.`,
+  needsHuman: () => "This change needs a human review before merging.",
 };
 export const dict = (lang: string): Dict => (lang.startsWith("en") ? en : vi);

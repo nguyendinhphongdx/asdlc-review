@@ -176,6 +176,8 @@ export async function buildServer(c: Container, opts: ServerOptions): Promise<Fa
   app.post<{ Params: { id: string } }>("/api/reviews/:id/comment", async (req) => w.reviewActions.postComment(req.params.id, z.object({ body: z.string().max(60_000) }).parse(req.body).body));
   app.put<{ Params: { id: string } }>("/api/reviews/:id/draft", async (req) => { await m.reviews.setCommentDraft(req.params.id, z.object({ body: z.string().max(60_000) }).parse(req.body).body); return { ok: true }; });
   app.put<{ Params: { id: string } }>("/api/reviews/:id/reviewed", async (req) => { await m.reviews.setHumanReviewed(req.params.id, z.object({ reviewed: z.boolean() }).parse(req.body).reviewed); return { ok: true }; });
+  app.put<{ Params: { id: string } }>("/api/reviews/:id/routing-wrong", async (req) => { await m.reviews.setRoutingWrong(req.params.id, z.object({ wrong: z.boolean() }).parse(req.body).wrong); return { ok: true }; });
+  app.get<{ Params: { id: string }; Querystring: { days?: string } }>("/api/repos/:id/routing-stats", async (req) => m.reviews.routingStats((await m.repos.get(req.params.id)).id, parseRange(req.query).from));
   app.post<{ Params: { id: string } }>("/api/reviews/:id/cancel", async (req) => w.reviewActions.cancel(req.params.id));
   const MrKey = z.object({ repoId: z.string().min(1), iid: z.coerce.number().int().positive() });
   app.put("/api/inbox/:repoId/:iid/flag", async (req) => { const p = MrKey.parse(req.params); await w.reviewActions.flag(p.repoId, p.iid, z.object({ flagged: z.boolean() }).parse(req.body).flagged); return { ok: true }; });

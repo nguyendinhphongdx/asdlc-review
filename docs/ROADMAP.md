@@ -93,7 +93,7 @@ Trạng thái hiện tại: backend, web UI (shadcn/Tailwind), Electron, CI/rele
 
 ---
 
-Phân luồng MR (thường quy hay cần người), tự comment và tự merge: [PLAN-MR-ROUTING.md](PLAN-MR-ROUTING.md), xong bước 0 và 1.
+Phân luồng MR (thường quy hay cần người), tự comment và tự merge: [PLAN-MR-ROUTING.md](PLAN-MR-ROUTING.md), xong bước 0, 1 và 2.
 
 ---
 

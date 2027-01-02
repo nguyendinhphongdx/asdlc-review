@@ -13,6 +13,7 @@ export const GUIDE: { bucket: InboxBucket; label: string; hint: string; rows: Ro
     { reasons: ["Có commit mới, cần review lại"], meaning: "Kết quả cũ không còn đúng với code.", next: "Bấm Review" },
     { reasons: ["Review bị lỗi", "Review bị dừng giữa chừng"], meaning: "Chưa có kết quả.", next: "Xem log, review lại" },
     { reasons: ["AI review xong, chờ bạn xem"], meaning: "AI đã xong, bạn chưa xác nhận.", next: "Xem kết quả rồi bấm Đã xem" },
+    { reasons: ["Đã tự comment, cần bạn review"], meaning: "MR chạm phần quan trọng nên AI review chưa đủ.", next: "Xem kết quả rồi bấm Đã xem" },
   ] },
   { bucket: "ai", label: "AI đang làm", hint: "Bạn chưa cần làm gì", rows: [
     { reasons: ["Chưa review, sắp tự review", "Có commit mới, sắp tự review", "Đang chờ tới lượt", "AI đang review"], meaning: "Đang nằm trong hàng đợi hoặc đang chạy.", next: "Chờ" },
